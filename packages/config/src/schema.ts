@@ -588,6 +588,21 @@ export const envVars = {
     section: "Security",
     example: "100.64.0.0/10,fd7a:115c:a1e0::/48",
   },
+  HTTPS_PROXY: {
+    schema: z.string().optional(),
+    description:
+      "The proxy this server's own outbound calls go through (`http://host:port`), read by Bun's `fetch` itself (with `HTTP_PROXY` and `NO_PROXY`). Addresses a workspace types (custom MCP servers and their sign-in, its own bucket, server icons, the pages agents read) are resolved here and connected to directly, pinned to the address checked, so they go through it only with `OUTBOUND_VIA_PROXY=true`. Unset: no proxy.",
+    section: "Security",
+    example: "http://egress-proxy:3128",
+    // It may carry the proxy's user and password.
+    secret: true,
+  },
+  OUTBOUND_VIA_PROXY: {
+    schema: z.stringbool().default(false),
+    description:
+      "For a server whose only way out is the proxy in `HTTPS_PROXY` (no route, often no DNS): addresses a workspace types go through that proxy too, by name, and a name this server can't resolve is left to the proxy instead of refused. A name that does resolve here is still refused on a private address, and the private hosts and ranges `OUTBOUND_ALLOW_HOSTS` and `OUTBOUND_ALLOW_CIDRS` allow are still connected to directly. The proxy then decides what a typed address reaches, so it must allow only the domains you trust: one that lets anything through opens your internal network to every workspace. agentes.chat Cloud ignores it.",
+    section: "Security",
+  },
   SUMMARY_MODEL: {
     schema: modelId.default("claude-haiku-5-5"),
     description:

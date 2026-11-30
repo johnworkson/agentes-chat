@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import {
   ConfigError,
+  egressProxyUrl,
   envVars,
   loadConfig,
   mcpCallerIdentity,
@@ -176,6 +177,21 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...valid, OPERATOR_API_TOKEN: full, OPERATOR_API_READ_TOKEN: "short" })).toThrow(
       /OPERATOR_API_READ_TOKEN: must be at least 32 characters/,
     );
+  });
+
+  test("OUTBOUND_VIA_PROXY: off by default, and on it needs an http(s) HTTPS_PROXY; a proxy alone changes nothing", () => {
+    expect(loadConfig(valid).OUTBOUND_VIA_PROXY).toBe(false);
+    // Bun's own fetch already reads HTTPS_PROXY: any value it had before still boots.
+    expect(loadConfig({ ...valid, HTTPS_PROXY: "egress-proxy:3128" }).OUTBOUND_VIA_PROXY).toBe(false);
+    const on = loadConfig({ ...valid, HTTPS_PROXY: "http://user:pw@egress-proxy:3128", OUTBOUND_VIA_PROXY: "true" });
+    expect(on.OUTBOUND_VIA_PROXY).toBe(true);
+    expect(egressProxyUrl(on.HTTPS_PROXY)).toBe("http://user:pw@egress-proxy:3128/");
+    expect(redactConfig(on).HTTPS_PROXY).toBe("********");
+    for (const proxy of [undefined, "egress-proxy:3128", "socks5://egress-proxy:1080", "http://egress-proxy:3128/x"]) {
+      expect(() => loadConfig({ ...valid, OUTBOUND_VIA_PROXY: "true", HTTPS_PROXY: proxy })).toThrow(
+        /OUTBOUND_VIA_PROXY=true needs HTTPS_PROXY/,
+      );
+    }
   });
 
   test("the chat surface bridge: its token needs a name and an address, the rest need the token, never an operator token", () => {

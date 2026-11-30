@@ -23,6 +23,7 @@ import {
   type McpConnect,
   mcpPreset,
   mcpSessionOver,
+  outboundViaProxy,
   postPersonMessage,
   presentTools,
   refreshCustomServer,
@@ -1428,5 +1429,36 @@ describe("custom MCP servers", () => {
     await expect(connectCustomServer(sneaky, f.owner.id, f.org.id, { serverUrl: SERVER })).rejects.toBeInstanceOf(
       ValidationError,
     );
+  });
+
+  test("behind the operator's egress proxy, a server with no DNS here connects; a private one stays refused", async () => {
+    f = await setup();
+    const noDns = async (): Promise<string[]> => {
+      throw new Error("getaddrinfo EAI_AGAIN");
+    };
+    const deps = depsOf(f, {
+      resolveHost: noDns,
+      http: (async () => new Response("{}", { status: 200 })) as unknown as typeof fetch,
+      connect: async () => {
+        throw new Error("offline in tests");
+      },
+    });
+    const input = { serverUrl: "https://automation.example.com/mcp", label: "Automation" };
+    // Opt-in off: as before, a name this server can't resolve isn't found.
+    await expect(connectCustomServer(deps, f.owner.id, f.org.id, input)).rejects.toMatchObject({
+      code: "url.not_found",
+    });
+    try {
+      outboundViaProxy("http://egress-proxy:3128/");
+      const started = await connectCustomServer(deps, f.owner.id, f.org.id, input);
+      expect(started.status).toBe("connected");
+      // A name that does resolve here, to this server's network, is refused whatever the proxy would allow.
+      const lan = depsOf(f, { ...deps, resolveHost: async () => ["10.0.0.5"] });
+      await expect(
+        connectCustomServer(lan, f.owner.id, f.org.id, { serverUrl: "https://intranet.example.com/mcp" }),
+      ).rejects.toMatchObject({ code: "url.internal" });
+    } finally {
+      outboundViaProxy();
+    }
   });
 });

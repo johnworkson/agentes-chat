@@ -5,7 +5,8 @@
 - Extends: ADR 0019 (`outboundFetch` and the private switch), ADR 0144 (`publicHttpsFetch`), ADR 0146
   (`MODEL_ENDPOINTS_PRIVATE`, `allowsPrivateEndpoints`)
 - Code: `packages/engine/src/net-guard.ts` (`allowOutbound`, `refusedAddress`, `alwaysBlocked`,
-  `internalNameRefused`; `assertPublicHttpsUrl`, `publicHostAddress`, `publicHttpsFetch`), `packages/engine/src/mail/
+  `internalNameRefused`; `assertPublicHttpsUrl`, `publicHostAddress`, `publicHttpsFetch`; `outboundViaProxy`,
+  addendum of 2026-11-30), `packages/engine/src/mail/
   accounts.ts` (custom mail hosts through `publicHostAddress`), `packages/config/src/schema.ts`
   (`OUTBOUND_ALLOW_HOSTS`, `OUTBOUND_ALLOW_CIDRS`), `apps/server/src/start.ts` (set at boot, cleared at shutdown),
   `apps/server/src/app.ts` (a refusal logged), `packages/client/src/lib/errors.ts` (`url.internal` →
@@ -62,3 +63,39 @@ it. A server open to sign-up had no way to allow one network without opening all
   agent may open too. The lists are the operator's to keep narrow.
 - The switch's plain `fetch` stays where no list is set, so a self-hosted server that reached public addresses
   through a proxy the plain `fetch` honours keeps doing so.
+
+## Addendum (2026-11-30): a server whose only way out is an egress proxy
+
+Some self-hosted servers have no route to the internet and no DNS of their own: the app's container sits on an
+internal network and leaves only through a forward proxy (`HTTPS_PROXY`) that allows a list of domains. Bun's `fetch`
+honours that proxy, so model calls work there, but a typed address didn't: `assertPublicHttpsUrl` resolves the name
+here and refused it as `url.not_found`, and `publicHttpsFetch` connects with `node:https` to the address it pinned,
+which ignores the proxy and has no route. A custom MCP server, its sign-in, a server icon, a workspace's own bucket and
+the pages agents read could not be reached at all.
+
+- **Opt-in, off by default.** `OUTBOUND_VIA_PROXY=true`, with `HTTPS_PROXY` an `http://` or `https://` proxy (the
+  config refuses the switch without a proxy it can use; `HTTPS_PROXY` is declared in the schema now, as Bun already read it, and is
+  redacted, as it may carry a user and password). Set at boot by `outboundViaProxy`, cleared at shutdown, ignored on
+  agentes.chat Cloud with a warning, as the allow-lists are.
+- **What still holds.** The scheme, credentials and internal-name checks are unchanged, so are IP literals:
+  loopback, link-local, metadata, private and reserved ones are refused before anything is sent. A name that resolves
+  here is checked as before: any private address among its answers refuses it (`url.internal`, `OutboundAddressError`),
+  unless the allow-lists let it through.
+- **What changes.** A name that doesn't resolve here is no longer `url.not_found`: `assertPublicHttpsUrl` lets it
+  pass, and the proxy resolves it. `publicHttpsFetch` sends a public address, or a name not resolved here, through the
+  proxy by name: a CONNECT tunnel to `host:443` (Bun's `fetch` with its `proxy` option), so a domain allow-list on the
+  proxy sees the domain. Redirects are still never followed (a 3xx is a `TypeError`, or comes back as itself with
+  `redirect: "manual"`), and a proxy that refuses the tunnel is a network failure (`TypeError`), not a refused address.
+- **Allowed private addresses stay direct.** A name that resolves here to a private address the allow-lists let
+  through (`OUTBOUND_ALLOW_HOSTS`, `OUTBOUND_ALLOW_CIDRS`) is connected to as before, pinned, never through the proxy:
+  the server's own network doesn't depend on the proxy reaching it.
+- **The proxy is the fence.** Through the proxy, the address is resolved by the proxy, not here, so neither the
+  private-address check nor the pinning against DNS rebinding can apply to it. What a typed address reaches is then
+  what the proxy allows: a proxy that allows everything would let a workspace, or an agent reading a page, reach
+  anything the proxy reaches, its internal network included. The setting's description and `SELF_HOSTING.md` say so;
+  the opt-in exists so that setting `HTTPS_PROXY` alone never moves that fence.
+- **Out of scope.** A computer's proxy for agents (ADR 0262) is dialed by its runner, not through this proxy, so its
+  host must still resolve here (`assertPublicHttpsUrl` with `direct`). An OAuth client's metadata document
+  (`fetchPublicDocument`) stays public-only and direct (5). Direct TCP connections (a database, a mail server:
+  `publicHostAddress`) don't go through an HTTP proxy. Where the plain `fetch` is used (the private switch with no
+  list set), Bun's own `HTTPS_PROXY` and `NO_PROXY` handling applies as before.

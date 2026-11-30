@@ -107,6 +107,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       "BILLING_HOLD_NEW_WORKSPACES=true needs BILLING_URL, BILLING_LINK_SECRET and OPERATOR_API_TOKEN",
     ]);
   }
+  // Typed addresses would have no proxy to go through, and a name that doesn't resolve here would pass to nothing.
+  if (config.OUTBOUND_VIA_PROXY && !egressProxyUrl(config.HTTPS_PROXY)) {
+    throw new ConfigError(["OUTBOUND_VIA_PROXY=true needs HTTPS_PROXY, an http:// or https:// proxy address"]);
+  }
   // With no slot left over, no agent run would ever start.
   if (config.OUTBOX_QUICK_SLOTS >= config.OUTBOX_MAX_IN_FLIGHT) {
     throw new ConfigError(["OUTBOX_QUICK_SLOTS must be below OUTBOX_MAX_IN_FLIGHT: agents' runs need the slots left"]);
@@ -203,4 +207,17 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
     PUBLIC_URL: "http://localhost:3000",
     ...overrides,
   });
+}
+
+/** `HTTPS_PROXY` as a proxy Bun's `fetch` takes (`http://` or `https://`, a host, no path), or null. */
+export function egressProxyUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw.trim());
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname) return null;
+    if ((url.pathname && url.pathname !== "/") || url.search || url.hash) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
 }

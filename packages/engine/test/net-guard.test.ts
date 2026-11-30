@@ -8,6 +8,7 @@ import {
   assertPublicHttpsUrl,
   isBlockedAddress,
   outboundFetch,
+  outboundViaProxy,
   publicHostAddress,
   publicHttpsFetch,
 } from "../src/net-guard";
@@ -365,5 +366,201 @@ test("this server's own address on an allowed private network still isn't reacha
     });
   } finally {
     allowOutbound();
+  }
+});
+
+/**
+ * Behind an egress proxy (ADR 0210 addendum of 2026-11-30): a server with no route and no DNS of its own reaches
+ * typed addresses only through the proxy in `HTTPS_PROXY`, opted into with `OUTBOUND_VIA_PROXY`.
+ */
+const PROXY = "http://egress-proxy:3128/";
+const noDns = async (host: string): Promise<never> => {
+  throw new Error(`getaddrinfo EAI_AGAIN ${host}`);
+};
+
+/** Bun's `fetch` as the proxied path uses it: what it was asked, answered with `reply`. */
+function fakeProxied(reply: (url: string) => Response | Promise<Response> = () => new Response("ok")) {
+  const calls: { url: string; init: RequestInit & { proxy?: unknown } }[] = [];
+  const proxied = (async (input: string | URL | Request, init: RequestInit = {}) => {
+    const url = String(input instanceof Request ? input.url : input);
+    calls.push({ url, init });
+    return reply(url);
+  }) as unknown as typeof fetch;
+  return { proxied, calls };
+}
+
+test("without OUTBOUND_VIA_PROXY nothing changes: a name with no DNS here is not found, and nothing uses a proxy", async () => {
+  outboundViaProxy();
+  await expect(assertPublicHttpsUrl("https://mcp.acme.example/mcp", noDns)).rejects.toMatchObject({
+    code: "url.not_found",
+  });
+  const https = fakeHttps({ status: 200, body: "direct" });
+  const proxy = fakeProxied();
+  const guarded = publicHttpsFetch({ resolve: noDns, request: https.request, proxied: proxy.proxied });
+  expect(await refusal(guarded("https://mcp.acme.example/mcp"))).toBeInstanceOf(TypeError);
+  const pinned = publicHttpsFetch({
+    resolve: async () => [{ address: "93.184.216.34", family: 4 }],
+    request: https.request,
+    proxied: proxy.proxied,
+  });
+  expect(await (await pinned("https://mcp.acme.example/mcp")).text()).toBe("direct");
+  expect(proxy.calls).toEqual([]);
+});
+
+test("behind the egress proxy, a name with no DNS here passes the check and goes through the proxy by name", async () => {
+  try {
+    outboundViaProxy(PROXY);
+    const url = await assertPublicHttpsUrl("https://mcp.acme.example/mcp?x=1", noDns);
+    expect(url.hostname).toBe("mcp.acme.example");
+    const https = fakeHttps({ status: 200 });
+    const proxy = fakeProxied(() => new Response('{"ok":true}', { headers: { "content-type": "application/json" } }));
+    const guarded = publicHttpsFetch({ resolve: noDns, request: https.request, proxied: proxy.proxied });
+    const res = await guarded("https://mcp.acme.example/mcp?x=1", {
+      method: "post",
+      headers: { accept: "application/json" },
+      body: '{"jsonrpc":"2.0"}',
+    });
+    expect(await res.json()).toEqual({ ok: true });
+    expect(https.sent).toEqual([]);
+    const [call] = proxy.calls;
+    expect(call?.url).toBe("https://mcp.acme.example/mcp?x=1");
+    expect(call?.init).toMatchObject({
+      method: "POST",
+      proxy: PROXY,
+      redirect: "manual",
+      headers: { accept: "application/json", "user-agent": "agentes.chat" },
+    });
+    expect(new TextDecoder().decode(call?.init.body as Uint8Array)).toBe('{"jsonrpc":"2.0"}');
+    // A public address resolved here goes through the proxy too, by name: the proxy's allow-list sees the domain.
+    const resolved = publicHttpsFetch({
+      resolve: async () => [{ address: "93.184.216.34", family: 4 }],
+      request: https.request,
+      proxied: proxy.proxied,
+    });
+    await resolved("https://mcp.acme.example/mcp");
+    expect(proxy.calls).toHaveLength(2);
+    expect(https.sent).toEqual([]);
+  } finally {
+    outboundViaProxy();
+  }
+});
+
+test("behind the egress proxy, a name that resolves to a private address and internal names stay refused", async () => {
+  try {
+    outboundViaProxy(PROXY);
+    await expect(
+      assertPublicHttpsUrl("https://intranet.acme.example/mcp", async () => ["10.0.0.5"]),
+    ).rejects.toMatchObject({ code: "url.internal" });
+    for (const raw of ["https://localhost/mcp", "https://vault.corp.internal/mcp", "https://169.254.169.254/"]) {
+      await expect(assertPublicHttpsUrl(raw, noDns)).rejects.toMatchObject({ code: "url.internal" });
+    }
+    const https = fakeHttps({ status: 200 });
+    const proxy = fakeProxied();
+    const resolved: Record<string, { address: string; family: number }[]> = {
+      "intranet.acme.example": [{ address: "10.0.0.5", family: 4 }],
+      "split.acme.example": [
+        { address: "93.184.216.34", family: 4 },
+        { address: "::ffff:7f00:1", family: 6 },
+      ],
+    };
+    const guarded = publicHttpsFetch({
+      resolve: async (host) => {
+        const found = resolved[host];
+        if (!found) throw new Error("no DNS");
+        return found;
+      },
+      request: https.request,
+      proxied: proxy.proxied,
+    });
+    for (const raw of [
+      "https://intranet.acme.example/mcp",
+      "https://split.acme.example/mcp",
+      "https://localhost/mcp",
+      "https://printer.local/mcp",
+      "https://10.0.0.5/mcp",
+      "https://169.254.169.254/latest/meta-data/",
+    ]) {
+      expect(await refusal(guarded(raw))).toBeInstanceOf(OutboundAddressError);
+    }
+    expect(proxy.calls).toEqual([]);
+    expect(https.sent).toEqual([]);
+    // An address dialed by something else (a computer's agents' proxy) must still resolve here.
+    await expect(assertPublicHttpsUrl("https://proxy.acme.example/", noDns, { direct: true })).rejects.toMatchObject({
+      code: "url.not_found",
+    });
+  } finally {
+    outboundViaProxy();
+  }
+});
+
+test("behind the egress proxy, a private host the operator allowed is still reached directly, pinned", async () => {
+  try {
+    outboundViaProxy(PROXY);
+    allowOutbound({ hosts: ["nas.home.example"] });
+    const https = fakeHttps({ status: 200, body: "lan" });
+    const proxy = fakeProxied();
+    const guarded = publicHttpsFetch({
+      resolve: async () => [{ address: "192.168.1.20", family: 4 }],
+      request: https.request,
+      proxied: proxy.proxied,
+    });
+    expect(await (await guarded("https://nas.home.example/mcp")).text()).toBe("lan");
+    expect(proxy.calls).toEqual([]);
+    expect(https.sent[0]?.options).toMatchObject({ hostname: "nas.home.example" });
+  } finally {
+    allowOutbound();
+    outboundViaProxy();
+  }
+});
+
+test("through the egress proxy a redirect is never followed, and a refusal of the proxy is a network failure", async () => {
+  try {
+    outboundViaProxy(PROXY);
+    const moved = fakeProxied(
+      () => new Response("", { status: 302, headers: { location: "https://169.254.169.254/" } }),
+    );
+    const guarded = publicHttpsFetch({ resolve: noDns, proxied: moved.proxied });
+    expect(await refusal(guarded("https://mcp.acme.example/mcp"))).toBeInstanceOf(TypeError);
+    const manual = await guarded("https://mcp.acme.example/mcp", { redirect: "manual" });
+    expect(manual.status).toBe(302);
+    expect(manual.headers.get("location")).toBe("https://169.254.169.254/");
+    expect(moved.calls).toHaveLength(2);
+
+    const refused = fakeProxied(() => {
+      throw new Error("Proxy tunnel failed: 403 Forbidden");
+    });
+    const blocked = publicHttpsFetch({ resolve: noDns, proxied: refused.proxied });
+    const error = await refusal(blocked("https://not-on-the-list.example/mcp"));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error).not.toBeInstanceOf(OutboundAddressError);
+
+    const controller = new AbortController();
+    controller.abort();
+    expect(await refusal(guarded("https://mcp.acme.example/mcp", { signal: controller.signal }))).toMatchObject({
+      name: "AbortError",
+    });
+  } finally {
+    outboundViaProxy();
+  }
+});
+
+test("outboundFetch uses the egress proxy for a name with no DNS here, checked at every request", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    allowPrivateOutbound(false);
+    outboundViaProxy(PROXY);
+    const https = fakeHttps({ status: 200 });
+    // outboundFetch passes no `proxied`: the guarded fetch takes the global `fetch`.
+    const proxy = fakeProxied();
+    globalThis.fetch = proxy.proxied;
+    const guarded = outboundFetch({ resolveHost: noDns, request: https.request });
+    expect(await (await guarded("https://mcp.acme.example/mcp")).text()).toBe("ok");
+    const privateNow = outboundFetch({ resolveHost: async () => ["10.0.0.5"], request: https.request });
+    expect(await refusal(privateNow("https://mcp.acme.example/mcp"))).toBeInstanceOf(OutboundAddressError);
+    expect(proxy.calls.map((c) => c.init.proxy)).toEqual([PROXY]);
+    expect(https.sent).toEqual([]);
+  } finally {
+    globalThis.fetch = realFetch;
+    outboundViaProxy();
   }
 });

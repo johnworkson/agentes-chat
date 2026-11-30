@@ -945,6 +945,23 @@ that changes after it was saved can't move it onto an address you didn't allow. 
 refused whatever you set. An address refused for this shows in the server's log as
 `outbound address refused: private network`, with its host. agentes.chat Cloud ignores both settings.
 
+**Behind an egress proxy.** Where the server's only way out is a forward proxy (an internal Docker network with no
+route and no DNS, and a Squid or similar in `HTTPS_PROXY` that allows a list of domains), its own calls already go
+through the proxy, but the addresses a workspace types don't: they are resolved here and connected to directly, so a
+custom MCP server fails with "Couldn't find …". Send them through the proxy too:
+
+```bash
+HTTPS_PROXY=http://egress-proxy:3128
+OUTBOUND_VIA_PROXY=true
+```
+
+They then go through the proxy by name, and a name this server can't resolve is left to the proxy. A name that does
+resolve here to a private address is still refused, IP literals and loopback, link-local and metadata addresses too,
+and private hosts and ranges you allowed above are still reached directly. **The proxy becomes the fence:** what it
+lets through, every workspace and every agent reading a page can reach. Keep its list to the domains you trust, and
+never use it with a proxy that allows everything or reaches your internal network. Off by default; agentes.chat Cloud
+ignores it.
+
 **Sign-up.** The first account is allowed unless an owner link or the desktop app's owner key holds
 it (below). After it, with `ALLOW_SIGNUP=false` (the default), only invited people get in: invited by
 email from **Settings → Members and invitations**. A workspace's invitation link lets nobody in by
