@@ -591,7 +591,7 @@ export const envVars = {
   HTTPS_PROXY: {
     schema: z.string().optional(),
     description:
-      "The proxy this server's own outbound calls go through (`http://host:port`), read by Bun's `fetch` itself (with `HTTP_PROXY` and `NO_PROXY`). Addresses a workspace types (custom MCP servers and their sign-in, its own bucket, server icons, the pages agents read) are resolved here and connected to directly, pinned to the address checked, so they go through it only with `OUTBOUND_VIA_PROXY=true`. Unset: no proxy.",
+      "The proxy this server's own outbound calls go through (`http://host:port`), read by Bun's `fetch` itself (with `HTTP_PROXY` and `NO_PROXY`; Bun also takes `https_proxy`, but only this uppercase name is read for `OUTBOUND_VIA_PROXY`). Addresses a workspace types (custom MCP servers and their sign-in, its own bucket, server icons, the pages agents read) are resolved here and connected to directly, pinned to the address checked, so they go through it only with `OUTBOUND_VIA_PROXY=true`. Unset: no proxy.",
     section: "Security",
     example: "http://egress-proxy:3128",
     // It may carry the proxy's user and password.
