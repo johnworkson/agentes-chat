@@ -84,7 +84,8 @@ export async function checkProxyUrl(raw: string, resolve?: ResolveHost): Promise
     );
   }
   const host = proxy.host.includes(":") ? `[${proxy.host}]` : proxy.host;
-  await assertPublicHttpsUrl(`https://${host}:${proxy.port}/`, resolve);
+  // Dialed by a computer's runner, not through this server's egress proxy: it must resolve here (ADR 0210 addendum).
+  await assertPublicHttpsUrl(`https://${host}:${proxy.port}/`, resolve, { direct: true });
   return proxy;
 }
 

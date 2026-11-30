@@ -45,6 +45,7 @@ import {
   type Config,
   ConfigError,
   composioAuthConfigs,
+  egressProxyUrl,
   loadConfig,
   productAnalyticsOf,
   redactConfig,
@@ -86,6 +87,7 @@ import {
   meterComposio,
   moveIssueComments,
   noticeLendingComputers,
+  outboundViaProxy,
   poolNeededFor,
   publicHostAddress,
   publicHttpsFetch,
@@ -456,6 +458,11 @@ async function boot(
   if (!isAgentesCloud(config.PUBLIC_URL)) allowOutbound(outboundLists);
   else if (outboundLists.hosts.length || outboundLists.cidrs.length)
     log.warn("OUTBOUND_ALLOW_HOSTS and OUTBOUND_ALLOW_CIDRS are ignored on agentes.chat Cloud");
+  // A server whose only way out is its egress proxy sends typed addresses through it, by name (ADR 0210 addendum of
+  // 2026-11-30). Never on agentes.chat Cloud, whose workspaces reach only addresses checked here.
+  if (config.OUTBOUND_VIA_PROXY && !isAgentesCloud(config.PUBLIC_URL))
+    outboundViaProxy(egressProxyUrl(config.HTTPS_PROXY));
+  else if (config.OUTBOUND_VIA_PROXY) log.warn("OUTBOUND_VIA_PROXY is ignored on agentes.chat Cloud");
   // Per-process caches for agent/org/channel config, scopes, connections, credential rows (30 s TTL).
   enableCaches();
   setServerStartedAt();
@@ -872,6 +879,7 @@ async function boot(
     // The switch is the process's: a server started after this one sets its own.
     allowPrivateOutbound(false);
     allowOutbound();
+    outboundViaProxy();
     setServerLending(false);
     // `/api/health` answers 503 from now on: the proxy's health check takes this instance out before it stops
     // listening, and holds new requests for the next one instead of failing them.

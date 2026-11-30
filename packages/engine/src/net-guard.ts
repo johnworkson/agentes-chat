@@ -200,6 +200,18 @@ function internalNameRefused(host: string, localMcp = false): boolean {
 export const internalAddress = (host: string) =>
   new ValidationError("This address points to an internal network", "url.internal", { host });
 
+let egressProxy: string | null = null;
+
+/**
+ * The proxy every guarded connection to a public address goes through (`OUTBOUND_VIA_PROXY` with `HTTPS_PROXY`, ADR
+ * 0210 addendum of 2026-11-30), for a server whose only way out is that proxy (no route, often no DNS). With it set, a
+ * name that doesn't resolve here is left to the proxy instead of refused, and the proxy, with its own allow-list, is
+ * the fence for it. Set once at boot; called with nothing, it clears it.
+ */
+export function outboundViaProxy(proxyUrl: string | null = null) {
+  egressProxy = proxyUrl;
+}
+
 /** An http:// address for a custom MCP server whose host isn't on the operator's lists (or is public). */
 const httpNotListed = (host: string) =>
   new ValidationError(
@@ -228,11 +240,17 @@ export interface OutboundReach {
  * `outboundFetch` checks them again at connect time; loopback and metadata
  * never pass. A custom MCP server's address (`reach.localMcp`) may also be
  * http:// or loopback where the operator listed it (`OutboundReach`).
+ * Behind the operator's egress proxy (`outboundViaProxy`), a https:// name
+ * that doesn't resolve here passes, for the proxy to resolve and allow or
+ * refuse; one that resolves is checked as always, and an http:// one never
+ * passes unresolved (the proxy would carry it in clear text). `direct`: the
+ * address is dialed by something other than this server's guarded fetch (a
+ * computer's agents' proxy), so it must resolve here.
  */
 export async function assertPublicHttpsUrl(
   raw: string,
   resolve: ResolveHost = resolveHostDns,
-  reach: OutboundReach = {},
+  reach: OutboundReach & { direct?: boolean } = {},
 ): Promise<URL> {
   let url: URL;
   try {
@@ -252,6 +270,9 @@ export async function assertPublicHttpsUrl(
     try {
       addresses = await resolve(host);
     } catch {
+      // Behind the operator's egress proxy, a name this server can't resolve is the proxy's to resolve and allow.
+      // Never an http:// one (TBC): the proxy would carry it, and what it holds, in clear text.
+      if (egressProxy && !reach.direct && !http) return url;
       throw new ValidationError(`Couldn't find ${host}`, "url.not_found", { host });
     }
   }
@@ -436,6 +457,39 @@ function bodyBytes(body: RequestInit["body"]): Uint8Array | null {
 }
 
 /**
+ * One guarded request through the egress proxy: a CONNECT tunnel to the host by name (Bun's `fetch` and its `proxy`
+ * option), never a redirect followed, and a refusal or failure of the proxy as a network failure (a `TypeError`).
+ */
+async function throughProxy(
+  send: typeof fetch,
+  proxy: string,
+  url: URL,
+  init: RequestInit,
+  headers: Record<string, string>,
+  body: Uint8Array | null,
+): Promise<Response> {
+  let res: Response;
+  try {
+    res = await send(url, {
+      method: (init.method ?? "GET").toUpperCase(),
+      headers,
+      ...(body ? { body } : {}),
+      ...(init.signal ? { signal: init.signal } : {}),
+      redirect: "manual",
+      proxy,
+    });
+  } catch (error) {
+    if (error instanceof DOMException || (error as Error | undefined)?.name === "AbortError") throw error;
+    throw new TypeError(error instanceof Error ? error.message : "The proxy didn't carry the request");
+  }
+  if (res.status >= 300 && res.status < 400 && init.redirect !== "manual") {
+    await res.body?.cancel();
+    throw new TypeError("A redirect isn't followed for this address");
+  }
+  return res;
+}
+
+/**
  * A `fetch` for hosts people type (a self-hosted password manager's server, ADR 0144), with `assertPublicHttpsUrl`'s
  * checks made on every request, at connect time: https only, no user or password in the address, no internal name,
  * and every address the host resolves to public (not private, loopback, link-local, metadata, CGNAT or reserved). The
@@ -443,10 +497,13 @@ function bodyBytes(body: RequestInit["body"]): Uint8Array | null {
  * name that changes after the check (DNS rebinding) can't move it. A redirect is never followed: it fails as with
  * `redirect: "error"`, or comes back as the 3xx answer itself with `redirect: "manual"`. A refused address throws
  * `OutboundAddressError`, which callers tell from a network failure (a `TypeError`, as `fetch` throws); `signal`
- * aborts the request. Bodies: strings, bytes and form parameters.
+ * aborts the request. Bodies: strings, bytes and form parameters. Behind the operator's egress proxy
+ * (`outboundViaProxy`), a public address, or a name that doesn't resolve here, goes through the proxy by name (a
+ * CONNECT tunnel, `proxied`: Bun's `fetch` with its `proxy` option), with the same rules for redirects; a private
+ * address the operator allowed is still connected to directly, pinned.
  */
 export function publicHttpsFetch(
-  options: { resolve?: ResolveAddresses; request?: typeof httpsRequest } & OutboundReach = {},
+  options: { resolve?: ResolveAddresses; request?: typeof httpsRequest; proxied?: typeof fetch } & OutboundReach = {},
 ): typeof fetch {
   const resolve = options.resolve ?? resolveAddresses;
   const local = options.localMcp === true;
@@ -459,21 +516,31 @@ export function publicHttpsFetch(
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (internalNameRefused(host, local)) throw new OutboundAddressError();
     const refused = (address: string) => refusedAddress(address, host, local) || (http && !isBlockedAddress(address));
-    let pinned: { address: string; family: number };
+    const proxy = egressProxy;
+    // Null: not resolved here, so only the egress proxy may reach it, by name.
+    let pinned: { address: string; family: number } | null = null;
+    // A private address the operator allowed (ADR 0210): reached directly, never through the egress proxy.
+    let ownNetwork = false;
     const family = isIP(host);
     if (family) {
       if (refused(host)) throw new OutboundAddressError();
       pinned = { address: host, family };
+      ownNetwork = isBlockedAddress(host);
     } else {
-      let addresses: { address: string; family: number }[];
+      let addresses: { address: string; family: number }[] = [];
       try {
         addresses = await resolve(host);
       } catch {
-        throw new TypeError(`Couldn't find ${host}`);
+        if (!proxy || http) throw new TypeError(`Couldn't find ${host}`);
       }
-      if (addresses.length === 0) throw new TypeError(`Couldn't find ${host}`);
+      if (addresses.length === 0 && (!proxy || http)) throw new TypeError(`Couldn't find ${host}`);
       if (addresses.some((a) => refused(a.address))) throw new OutboundAddressError();
-      pinned = addresses.find((a) => a.family === 4) ?? (addresses[0] as { address: string; family: number });
+      const own = addresses.filter((a) => isBlockedAddress(a.address));
+      // Behind the egress proxy, a name with both an allowed private address and a public one is refused (TBC): pinned
+      // to the public one, it would leave directly, past the proxy that is the fence.
+      if (proxy && own.length > 0 && own.length < addresses.length) throw new OutboundAddressError();
+      ownNetwork = own.length > 0;
+      pinned = addresses.find((a) => a.family === 4) ?? addresses[0] ?? null;
     }
     const body = bodyBytes(init.body);
     // node:https sends no User-Agent where `fetch` does, and some hosts redirect a request without one to an
@@ -482,9 +549,19 @@ export function publicHttpsFetch(
     new Headers(init.headers).forEach((value, name) => {
       headers[name] = value;
     });
-    if (body) headers["content-length"] = String(body.byteLength);
     const signal = init.signal ?? undefined;
     if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
+    // http:// never leaves through the egress proxy, nor for anything but the operator's listed network (TBC): the
+    // proxy would carry it, a key or a token with it, in clear text.
+    if (http && !ownNetwork) throw new OutboundAddressError();
+    // The rest leaves through the proxy, which resolves the name again and is the fence then (ADR 0210 addendum of
+    // 2026-11-30).
+    if (proxy && !ownNetwork) {
+      return throughProxy(options.proxied ?? fetch, proxy, url, { ...init, signal }, headers, body);
+    }
+    if (!pinned) throw new TypeError(`Couldn't find ${host}`);
+    const to = pinned;
+    if (body) headers["content-length"] = String(body.byteLength);
     const send =
       options.request ??
       (http ? ((await import("node:http")).request as typeof httpsRequest) : (await import("node:https")).request);
@@ -499,7 +576,7 @@ export function publicHttpsFetch(
           // The name the certificate is checked against, though the socket goes to the pinned address.
           ...(family || http ? {} : { servername: host }),
           headers,
-          lookup: pinnedLookup(pinned.address, pinned.family) as never,
+          lookup: pinnedLookup(to.address, to.family) as never,
         },
         (res) => {
           const status = res.statusCode ?? 0;
