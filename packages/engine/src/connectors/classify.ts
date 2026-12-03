@@ -226,6 +226,21 @@ const sensitiveWord = (w: string) =>
   SENSITIVE_ACTIONS.has(w) || SENSITIVE_ACTIONS.has(w.replace(/s$/, "")) || SENSITIVE_ACTIONS.has(w.replace(/es$/, ""));
 /** Posted or scheduled, a message is sent (`SLACK_CHAT_POST_MESSAGE`); a post alone may be a blog's. */
 const MESSAGE = /^(message|email|tweet)s?$/;
+const postsMessage = (words: string[]) =>
+  words.some((w) => w === "post" || w === "schedule") && words.some((w) => MESSAGE.test(w));
+/** Words that send a message to someone, in any form (`GMAIL_REPLY_TO_THREAD`, `mail:send`). */
+const SENDS = new Set(["send", "reply", "replies", "forward"]);
+const sendWord = (w: string) => SENDS.has(w) || SENDS.has(w.replace(/s$/, "")) || SENDS.has(w.replace(/es$/, ""));
+
+/**
+ * Whether a tool name, a scope or an action's slug sends a message to someone: a send, a reply or a forward
+ * (`gmail_send_dispatch`, `GMAIL_SEND_EMAIL`), or a message, an email or a tweet posted or scheduled
+ * (`SLACK_CHAT_POST_MESSAGE`). Not a share, a publish or an invite: those reach people without a message of ours.
+ */
+export function sendsMessage(slug: string): boolean {
+  const words = nameWords(slug);
+  return postsMessage(words) || words.some(sendWord);
+}
 /** The verb right after the app (`GITHUB_LIST_…`) of an action that only reads. Not `query`: it may also change. */
 const LEADING_READS = new Set([
   "get",
@@ -306,8 +321,7 @@ export function sqlArgOf(
 export function actionLevel(slug: string): "read" | "write" | "sensitive" {
   if (POSTING_ACTIONS.has(slug)) return "write";
   const words = nameWords(slug);
-  const posts = words.some((w) => w === "post" || w === "schedule") && words.some((w) => MESSAGE.test(w));
-  if (posts || words.some(sensitiveWord)) return "sensitive";
+  if (postsMessage(words) || words.some(sensitiveWord)) return "sensitive";
   const acts = words.some((w) => WRITE_VERBS.has(w) || OTHER_VERBS.has(w) || w === "query" || w === "replace");
   const reads = LEADING_READS.has(words[1] ?? "") && !acts && !openEnded(slug) && !ALWAYS_SENSITIVE.test(slug);
   return reads ? "read" : "write";

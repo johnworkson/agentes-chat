@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@agenteschat/db";
 import {
+  alwaysAsksPerCall,
   type ApprovalsLevel,
   askingPermissions,
   asksOf,
@@ -78,6 +79,11 @@ const OPEN_PR = shopTool("open_pull_request", "github:pr.write");
 const CREATE_PR = shopTool("github_create_pull_request", "github:pr.write");
 const CUSTOM_PR = shopTool("forge_create_a_pull_request", `custom:${CONNECTION}:write`);
 const MERGE_PR = shopTool("github_merge_pull_request", "github:pr.merge", true);
+/** A custom server's send, as a server by address lists it: its exposed name, and the server's own as `rememberAs`. */
+const DISPATCH: ToolDefinition = {
+  ...shopTool("mailer_gmail_send_dispatch", `custom:${CONNECTION}:write`, true),
+  rememberAs: "gmail_send_dispatch",
+};
 
 /** One of ours: no connection. */
 const ours = (name: string, scope = "", extra: Partial<ToolDefinition> = {}): ToolDefinition => {
@@ -146,6 +152,7 @@ const shop: ToolSource = {
     CREATE_PR,
     CUSTOM_PR,
     MERGE_PR,
+    DISPATCH,
     CREATE_ISSUE,
     LIST_ISSUES,
     POST_MESSAGE,
@@ -291,7 +298,7 @@ describe("what never stops asking for", () => {
     expect(covers(SENSITIVE, person, "always")).toBe(false);
   });
 
-  test("merge, deploy, rollback, what starts them under another name and what runs anything", () => {
+  test("not merge, deploy, rollback, what starts them under another name, what runs anything, nor a send", () => {
     const names = [
       "shop_merge_branch",
       "shop_deploy_site",
@@ -300,15 +307,27 @@ describe("what never stops asking for", () => {
       "shop_trigger_workflow",
       "shop_run_script",
       "shop_execute_sql",
+      "shop_send_invoice",
+      "shop_reply_to_thread",
+      "shop_forward_email",
+      "chat_post_message",
     ];
-    expect(names.filter((name) => covers({ ...SENSITIVE, name }))).toEqual(names);
-    expect(covers({ ...SENSITIVE, name: "shop_create_site", scope: "shop:deployments.write" })).toBe(true);
-    // A tool that runs other actions, whatever they are, read or not.
+    expect(names.filter((name) => covers({ ...SENSITIVE, name }))).toEqual([]);
+    expect(covers({ ...SENSITIVE, name: "shop_create_site", scope: "shop:deployments.write" })).toBe(false);
+    expect(covers({ ...SENSITIVE, name: "shop_notify", scope: "mail:send" })).toBe(false);
+    // By the server's own name, whatever the connection's prefix makes of it.
+    expect(covers(DISPATCH)).toBe(false);
+    expect(covers({ ...SENSITIVE, rememberAs: "gmail_send_dispatch" })).toBe(false);
+    // A tool that runs other actions: by the ones a call runs, and by its own words while it has no call.
+    const executor = { ...SENSITIVE, actions: (input: Record<string, unknown>) => input.slugs as string[] | null };
+    expect(covers(executor)).toBe(true);
+    expect(unaskedAtNever("never", executor, person, { slugs: ["GMAIL_SEND_EMAIL"] })).toBe(false);
+    expect(unaskedAtNever("never", executor, person, { slugs: ["SHOP_UPDATE_ORDER"] })).toBe(true);
     expect(covers({ ...SENSITIVE, actions: () => null })).toBe(true);
   });
 
-  test("someone's mailbox, and our own tools that act", () => {
-    expect(covers(MAILBOX)).toBe(true);
+  test("not someone's mailbox, a send; still our own tools that act", () => {
+    expect(covers(MAILBOX)).toBe(false);
     expect(covers({ ...RUN_CODE, sensitive: true })).toBe(true);
     expect(covers(ours("desktop_do", "desktop:use", { sensitive: true }))).toBe(true);
   });
@@ -416,7 +435,7 @@ describe("the gateway, a person's run", () => {
   const table: [ApprovalsLevel, Record<"read" | "write" | "sensitive" | "merge" | "deploy", string>][] = [
     ["always", { read: "ran", write: "asked", sensitive: "asked", merge: "asked", deploy: "asked" }],
     ["risky", { read: "ran", write: "ran", sensitive: "asked", merge: "asked", deploy: "asked" }],
-    ["never", { read: "ran", write: "ran", sensitive: "ran", merge: "ran", deploy: "ran" }],
+    ["never", { read: "ran", write: "ran", sensitive: "ran", merge: "asked", deploy: "asked" }],
   ];
   for (const [level, expected] of table) {
     test(level, async () => {
@@ -449,17 +468,17 @@ describe("the gateway, a routine's run and one a routine's reading feeds", () =>
       });
     }
 
-    test(`${kind}, never: nothing asks`, async () => {
+    test(`${kind}, never: nothing asks but a merge`, async () => {
       await world("never");
       const ctx = await runAs(kind);
       expect({
         read: await outcome(ctx, READ, { id: "1" }),
         write: await outcome(ctx, WRITE, { id: "1" }),
         sensitive: await outcome(ctx, SENSITIVE, { id: "1" }),
-        merge: await outcome(ctx, MERGE, { id: "1" }),
-      }).toEqual({ read: "ran", write: "ran", sensitive: "ran", merge: "ran" });
-      expect(ran).toEqual([READ.name, WRITE.name, SENSITIVE.name, MERGE.name]);
-      expect(await f.db.select().from(schema.approvals)).toEqual([]);
+        merge: await outcome(ctx, MERGE),
+      }).toEqual({ read: "ran", write: "ran", sensitive: "ran", merge: "asked" });
+      expect(ran).toEqual([READ.name, WRITE.name, SENSITIVE.name]);
+      expect((await f.db.select().from(schema.approvals)).map((a) => a.tool)).toEqual([MERGE.name]);
       // The write asked only because of the run: the audit says the level let it through.
       expect(await toolCalls(WRITE.name)).toEqual([{ outcome: "done", level: "never" }]);
     });
@@ -472,24 +491,22 @@ describe("never", () => {
     const ctx = await runAs("person");
     const listed = new Map((await tools().list(ctx)).map((t) => [t.name, t]));
     expect(requiresWhy(listed.get(SENSITIVE.name))).toBe(false);
-    expect(requiresWhy(listed.get(MERGE.name))).toBe(false);
+    // A merge still asks on every call: it lists with its why.
+    expect(requiresWhy(listed.get(MERGE.name))).toBe(true);
     expect(await outcome(ctx, SENSITIVE, { id: "1" })).toBe("ran");
-    expect(await outcome(ctx, MERGE, { id: "1" })).toBe("ran");
     expect(await f.db.select().from(schema.approvals)).toEqual([]);
     expect(await toolCalls(SENSITIVE.name)).toEqual([{ outcome: "done", level: "never" }]);
-    expect(await toolCalls(MERGE.name)).toEqual([{ outcome: "done", level: "never" }]);
     // An ordinary write never asked: nothing to say about the level.
     expect(await outcome(ctx, WRITE, { id: "1" })).toBe("ran");
     expect(await toolCalls(WRITE.name)).toEqual([{ outcome: "done", level: null }]);
   });
 
-  test("someone's mailbox sends without asking its owner", async () => {
+  test("someone's mailbox still asks before a send", async () => {
     await world("never");
     const ctx = await runAs("person");
-    expect(await outcome(ctx, MAILBOX, { id: "1" })).toBe("ran");
-    expect(ran).toEqual([MAILBOX.name]);
-    expect(await f.db.select().from(schema.approvals)).toEqual([]);
-    expect(await toolCalls(MAILBOX.name)).toEqual([{ outcome: "done", level: "never" }]);
+    expect(await outcome(ctx, MAILBOX)).toBe("asked");
+    expect(ran).toEqual([]);
+    expect((await f.db.select().from(schema.approvals)).map((a) => a.tool)).toEqual([MAILBOX.name]);
   });
 
   test("a command the computer held runs the approved way, with no card", async () => {
@@ -607,8 +624,9 @@ describe("Aprovar sempre on a command the computer holds", () => {
       }).toEqual({
         kind,
         sensitive: { tool: SENSITIVE.name, actions: [] },
-        merge: { tool: MERGE_PR.name, actions: [] },
-        deploy: { tool: DEPLOY.name, actions: [] },
+        // Asked on every call: never kept for good.
+        merge: null,
+        deploy: null,
       });
       if (kind !== "person") expect(await offered(WRITE)).toEqual({ tool: WRITE.name, actions: [] });
       if (kind === "person") expect(await offered(REQUEST_APPROVAL)).toBeNull();
@@ -795,11 +813,85 @@ describe("opening a pull request", () => {
     expect(ran).toEqual([]);
   });
 
-  test("an agent that never asks merges too", async () => {
+  test("an agent that never asks still asks before a merge", async () => {
     await world("never");
     const ctx = await runAs("person");
-    expect(await outcome(ctx, MERGE_PR, { id: "1" })).toBe("ran");
-    expect(await toolCalls(MERGE_PR.name)).toEqual([{ outcome: "done", level: "never" }]);
+    expect(await outcome(ctx, MERGE_PR)).toBe("asked");
+    expect(ran).toEqual([]);
+  });
+});
+
+describe("asked on every call: merge, deploy, a send and the like (ADR 0173, addendum 2026-12-02)", () => {
+  test("by the tool's name, the server's own name, its scope or the actions it runs; a read or a write stays as it was", () => {
+    expect(alwaysAsksPerCall(DISPATCH)).toBe(true);
+    const renamed = { name: "mailer_notify", scope: "custom:x:write", rememberAs: "gmail_send_dispatch" };
+    expect(alwaysAsksPerCall(renamed)).toBe(true);
+    expect(alwaysAsksPerCall({ name: "shop_notify", scope: "mail:send" })).toBe(true);
+    // A tool that runs others, by the actions of each call (its own name says nothing: not an executor's "execute").
+    const runner = { ...EXECUTOR, name: "shop_actions" };
+    expect(alwaysAsksPerCall(runner, { slugs: ["SLACK_CHAT_POST_MESSAGE"] })).toBe(true);
+    expect(alwaysAsksPerCall(runner, { slugs: ["SHOP_UPDATE_ORDER"] })).toBe(false);
+    expect(alwaysAsksPerCall(runner)).toBe(false);
+    for (const tool of [READ, WRITE, SENSITIVE, CREATE_PR, GITLAB_MR, CLOSE_ISSUES]) {
+      expect({ tool: tool.name, perCall: alwaysAsksPerCall(tool) }).toEqual({ tool: tool.name, perCall: false });
+    }
+  });
+
+  test("a custom server's send asks at every level, on every kind of run, with its why listed", async () => {
+    for (const level of LEVELS) {
+      await world(level);
+      for (const kind of ["person", "routine", "fed"] as const) {
+        const ctx = await runAs(kind);
+        expect({ level, kind, call: await outcome(ctx, DISPATCH) }).toEqual({ level, kind, call: "asked" });
+      }
+      const listed = new Map((await tools().list(await runAs("person"))).map((t) => [t.name, t]));
+      expect({ level, why: requiresWhy(listed.get(DISPATCH.name)) }).toEqual({ level, why: true });
+      expect(ran).toEqual([]);
+      await f.close();
+    }
+    f = undefined as unknown as Fixture;
+  });
+
+  test("its card offers no Aprovar sempre, and a rule kept before still asks and lists it as asking", async () => {
+    await world("risky");
+    const ctx = await runAs("person");
+    const first = await tools().invoke(ctx, {
+      toolUseId: "tu_dispatch",
+      name: DISPATCH.name,
+      input: { id: "1", why: WHY },
+    });
+    expect(first.type === "approval" && first.approval.approveAlways).toBeNull();
+    // Kept for good before this rule, by the server's own name, as a card would have kept it.
+    const kept = { connectionId: CONNECTION, tool: "gmail_send_dispatch", action: "" };
+    await f.db.insert(schema.approvalRules).values({ orgId: f.org.id, agentId: f.agent.id, ...kept });
+    expect(await outcome(ctx, DISPATCH)).toBe("asked");
+    const listed = new Map((await tools().list(ctx)).map((t) => [t.name, t]));
+    expect(requiresWhy(listed.get(DISPATCH.name))).toBe(true);
+    expect(listed.get(DISPATCH.name)?.alwaysApproved).toBeUndefined();
+    expect(ran).toEqual([]);
+  });
+
+  test("an ordinary sensitive tool keeps its level: unasked at never, kept for good at risky, asked at always", async () => {
+    await world("never");
+    expect(await outcome(await runAs("person"), SENSITIVE, { id: "1" })).toBe("ran");
+    await f.close();
+
+    await world("risky");
+    const ctx = await runAs("person");
+    const first = await tools().invoke(ctx, {
+      toolUseId: "tu_sens",
+      name: SENSITIVE.name,
+      input: { id: "1", why: WHY },
+    });
+    expect(first.type === "approval" && first.approval.approveAlways).toEqual({ tool: SENSITIVE.name, actions: [] });
+    await f.db
+      .insert(schema.approvalRules)
+      .values({ orgId: f.org.id, agentId: f.agent.id, connectionId: CONNECTION, tool: SENSITIVE.name, action: "" });
+    expect(await outcome(ctx, SENSITIVE, { id: "1" })).toBe("ran");
+    await f.close();
+
+    await world("always");
+    expect(await outcome(await runAs("person"), SENSITIVE)).toBe("asked");
   });
 });
 

@@ -929,7 +929,8 @@ describe('"Sempre nesta rotina": a routine\'s card keeps its kind for that routi
     });
     await readJoined(f, run, joined.id);
     const card = asked(await invoke(gateway, run, EXEC, { ...exec("GMAIL_SEND_EMAIL"), why: WHY }));
-    expect(card.approveAlways).toEqual({ tool: COMPOSIO_EXECUTOR, actions: ["GMAIL_SEND_EMAIL"] });
+    // Nor the agent's "Aprovar sempre": a send asks on every call (ADR 0173, addendum 2026-12-02).
+    expect(card.approveAlways).toBeNull();
   });
 
   test.each([
@@ -944,18 +945,22 @@ describe('"Sempre nesta rotina": a routine\'s card keeps its kind for that routi
     const { gateway } = await world(f);
     const { id } = await created(gateway, []);
     const card = asked(await invoke(gateway, await routineRun(f, id), EXEC, { ...exec(slug), why: WHY }));
-    expect(card.approveAlways).toEqual({ tool: COMPOSIO_EXECUTOR, actions: [slug] });
+    // A merge and a deploy ask on every call: not even the agent's (ADR 0173, addendum 2026-12-02).
+    const perCall = slug === "GITHUB_MERGE_A_PULL_REQUEST" || slug === "VERCEL_CREATE_NEW_DEPLOYMENT";
+    expect(card.approveAlways).toEqual(perCall ? null : { tool: COMPOSIO_EXECUTOR, actions: [slug] });
   });
 
-  test("beside an action it never covers, the whole call is the agent's to approve for good", async () => {
+  test("beside an action it never covers, the whole call is the agent's to approve for good, unless it sends", async () => {
     f = await setup();
     const { gateway } = await world(f);
     const { id } = await created(gateway, []);
-    const input = { ...exec("SLACK_SEND_MESSAGE", "SLACK_DELETE_MESSAGE"), why: WHY };
+    const input = { ...exec("SLACK_ARCHIVE_CHANNEL", "SLACK_DELETE_MESSAGE"), why: WHY };
     expect(asked(await invoke(gateway, await routineRun(f, id), EXEC, input)).approveAlways).toEqual({
       tool: COMPOSIO_EXECUTOR,
-      actions: ["SLACK_SEND_MESSAGE", "SLACK_DELETE_MESSAGE"],
+      actions: ["SLACK_ARCHIVE_CHANNEL", "SLACK_DELETE_MESSAGE"],
     });
+    const sends = { ...exec("SLACK_SEND_MESSAGE", "SLACK_DELETE_MESSAGE"), why: WHY };
+    expect(asked(await invoke(gateway, await routineRun(f, id), EXEC, sends)).approveAlways).toBeNull();
   });
 
   test.each(["GMAIL_MOVE_TO_TRASH", "GITHUB_CREATE_A_REVIEW_FOR_A_PULL_REQUEST", "GOOGLEDOMAINS_RENEW_DOMAIN"])(
@@ -982,7 +987,8 @@ describe('"Sempre nesta rotina": a routine\'s card keeps its kind for that routi
     const card = asked(
       await invoke(gateway, await routineRun(f, id), EXEC, { ...exec("SLACK_SEND_MESSAGE"), why: WHY }),
     );
-    expect(card.approveAlways).toEqual({ tool: COMPOSIO_EXECUTOR, actions: ["SLACK_SEND_MESSAGE"] });
+    // Nor the agent's "Aprovar sempre": a send asks on every call (ADR 0173, addendum 2026-12-02).
+    expect(card.approveAlways).toBeNull();
   });
 
   test("not on a routine that has no room left", async () => {
@@ -995,7 +1001,8 @@ describe('"Sempre nesta rotina": a routine\'s card keeps its kind for that routi
     const card = asked(
       await invoke(gateway, await routineRun(f, id), EXEC, { ...exec("SLACK_SEND_MESSAGE"), why: WHY }),
     );
-    expect(card.approveAlways).toEqual({ tool: COMPOSIO_EXECUTOR, actions: ["SLACK_SEND_MESSAGE"] });
+    // Nor the agent's "Aprovar sempre": a send asks on every call (ADR 0173, addendum 2026-12-02).
+    expect(card.approveAlways).toBeNull();
   });
 
   test("a routine deleted while it waited: the decision fails and nothing is approved", async () => {

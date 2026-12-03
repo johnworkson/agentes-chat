@@ -43,7 +43,7 @@ import {
   thinksAsThread,
 } from "../confidential";
 import { countToolCall } from "../connector-usage";
-import { actionLevel, nameWords, openEnded } from "../connectors/classify";
+import { actionLevel, nameWords, openEnded, sendsMessage } from "../connectors/classify";
 import { missingConnectors, type ServerCatalog } from "../connectors/listing";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { recordOutcome } from "../context/outcomes";
@@ -116,7 +116,7 @@ import type { AheadOutcome, AheadRequest, ToolContext, ToolDefinition, ToolOutpu
 const { approvals, approvalRules, agents, agentConsultations, agentRuns, agentRunSteps, messages, routines } = schema;
 type AuditOutcome = schema.AuditOutcome;
 
-/** Merge, deploy and rollback need a person whatever a connector says, unless the agent never asks (ADR 0173). */
+/** Merge, deploy and rollback need a person whatever a connector says, at every level (ADR 0173, 2026-12-02). */
 export const ALWAYS_SENSITIVE = /(^|[^a-z])(merge|deploy|rollback|revert_deploy|promote)([^a-z]|$)/i;
 
 /**
@@ -156,6 +156,22 @@ export const alwaysAsks = (name: string) => {
   );
 };
 
+/**
+ * A call no level, kept rule or standing permission ever lets run without a person's yes, every time (ADR 0173,
+ * addendum 2026-12-02): merge, deploy and the rest `alwaysAsks` names, and a message sent to someone
+ * (`sendsMessage`), by the tool's name, the server's own name for it, its scope or the actions it runs. It only keeps
+ * a card that would show: a call that asks nobody at the agent's level (a read, a write, our own `post_message`)
+ * runs as before. Sends stay out of `alwaysAsks`: a routine's creator may still list one as the routine's own job
+ * (`ownJobCovers`, "Sempre nesta rotina"), and a person may still approve one exact send ahead.
+ */
+export const alwaysAsksPerCall = (
+  tool: Pick<ToolDefinition, "name" | "rememberAs" | "scope" | "actions">,
+  input?: Record<string, unknown>,
+) => {
+  const names = [tool.name, tool.rememberAs ?? "", tool.scope, ...((input && tool.actions?.(input)) ?? [])];
+  return names.some((name) => name !== "" && (alwaysAsks(name) || sendsMessage(name)));
+};
+
 /** What a mailbox's scopes say is not high risk: a draft stays in the mailbox, reading and filing change nothing. */
 const MAIL_QUIET = new Set(["mail:draft", "mail:read", "mail:organize"]);
 /** Production, can't be undone, or leaves the company; mirrors the client's `approvalRisk` (`approval-kind.ts`). */
@@ -171,9 +187,10 @@ export const highRisk = (tool: string, scope: string) =>
 /**
  * The kinds "Aprovar sempre" keeps for this call (`approval_rules`), the narrowest first: a saved rule of any of them
  * lets the call run without asking, and the first is what its card offers. Every call that asks has one (ADR 0173,
- * amended 2026-11-12), on every run a person, the agent, a routine or a routine's reading is behind: a merge, a
- * deploy and a tool that runs whatever its input says too. Only at the level that asks for some things: an agent that
- * always asks keeps no rule, and one that never asks needs none.
+ * amended 2026-11-12), on every run a person, the agent, a routine or a routine's reading is behind, but a call asked
+ * every time (`alwaysAsksPerCall`: a merge, a deploy, a tool that runs whatever its input says, a send), which keeps
+ * none (addendum 2026-12-02). Only at the level that asks for some things: an agent that always asks keeps no rule,
+ * and one that never asks needs none.
  *
  * - A mailbox's tools are never kept: a rule belongs to a connector's connection and theirs is the mail account, and
  *   whether a send asks is the mailbox's own setting, with its owner the one who decides.
@@ -193,6 +210,10 @@ export async function rememberKinds(
   level: ApprovalsLevel,
 ): Promise<RememberedKind[]> {
   if (!authority || level !== "risky" || tool.scope.startsWith("mail:")) return [];
+  // Asked on every call (`alwaysAsksPerCall`): nothing is kept, but for SQL the Postgres guard proves read-only, which
+  // is kept as its project's reads alone (a read is not what makes the tool ask).
+  const perCall = alwaysAsksPerCall(tool, input);
+  if (perCall && !(tool.sqlReads && tool.connectionId)) return [];
   if (tool.rememberTarget && tool.connectionId) {
     const target = tool.rememberTarget(input);
     return target ? [{ tool: tool.name, actions: [target] }] : [];
@@ -212,7 +233,7 @@ export async function rememberKinds(
       kinds.push({ tool: tool.sqlReads.tool, actions: [`${SQL_READS}${sqlReadsTarget(input, tool.sqlReads.arg)}`] });
     }
   }
-  kinds.push({ tool: tool.rememberAs ?? tool.name, actions: tool.actions?.(input) ?? [] });
+  if (!perCall) kinds.push({ tool: tool.rememberAs ?? tool.name, actions: tool.actions?.(input) ?? [] });
   return kinds;
 }
 
@@ -224,14 +245,21 @@ export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 /**
  * "Nunca perguntar" (`agents.approvals_level` = `never`, ADR 0173 as amended 2026-11-12): whether a call of this tool
  * runs without any card, on every run that has one (a person's, the agent's own, a routine's, one a routine's reading
- * feeds). Everything the agent may already use: merge, deploy, rollback, a tool that runs whatever its arguments say,
- * someone's mailbox, a command the computer holds, a workspace where every command asks. Only our tools whose job is
- * asking keep their card. It is the one place that says so: the call, the listing, a held command and the autonomy
+ * feeds). Everything the agent may already use: someone's mailbox, a command the computer holds, a workspace where
+ * every command asks. Our tools whose job is asking keep their card, and so does a call asked every time
+ * (`alwaysAsksPerCall`: merge, deploy, rollback, a tool that runs whatever its arguments say, a send; addendum
+ * 2026-12-02). It is the one place that says so: the call, the listing, a held command and the autonomy
  * brakes all read it. It lifts asking and nothing else: the policy's refusals, scopes, a tool turned off, the budget
  * and the tools' own checks all come before or apart from it. A call outside a run (a mission task's) has no level.
  */
-export function unaskedAtNever(level: ApprovalsLevel, tool: ToolDefinition, authority: RunAuthority | null): boolean {
-  return level === "never" && authority !== null && !asksByChoice(tool);
+export function unaskedAtNever(
+  level: ApprovalsLevel,
+  tool: ToolDefinition,
+  authority: RunAuthority | null,
+  /** The call's input, when there is one: the actions it runs are read too (`alwaysAsksPerCall`). */
+  input?: Record<string, unknown>,
+): boolean {
+  return level === "never" && authority !== null && !asksByChoice(tool) && !alwaysAsksPerCall(tool, input);
 }
 
 /**
@@ -417,7 +445,8 @@ const wholeToolKey = (tool: ToolDefinition) =>
   tool.actions ||
   tool.scope.startsWith("mail:") ||
   asksByChoice(tool) ||
-  sensitiveByName(tool.name, tool.scope)
+  sensitiveByName(tool.name, tool.scope) ||
+  alwaysAsksPerCall(tool)
     ? null
     : `${tool.connectionId ?? ""}|${tool.rememberAs ?? tool.name}`;
 
@@ -904,7 +933,7 @@ export function createToolGateway(deps: {
       approvalsLevelOf(ctx.db, ctx.orgId, ctx.agentId),
     ]);
     // An agent that never asks: nothing waits for approval, so the stored call is the run's to do at its time.
-    const unasked = unaskedAtNever(level, tool, authority);
+    const unasked = unaskedAtNever(level, tool, authority, input);
     const described = tool.describe?.(input) ?? { title: tool.name, detail: canonicalJson(input) };
     const connectionId = tool.connectionId ?? null;
     const [approval] = await ctx.db
@@ -1588,7 +1617,11 @@ export function createToolGateway(deps: {
       // A call that asks a person says why (shown on its card); the tool itself never sees it. It is
       // asked for last: a call refused for any other reason (its input, a repository outside the agent's
       // list) gets that reason first.
-      const never = unaskedAtNever(level, tool, authority);
+      // Merge, deploy, a send and the rest no level, kept rule or standing permission lifts (`alwaysAsksPerCall`), read
+      // on the call without its why: an executor's actions are read only from the shape it documents.
+      const withoutWhy = takeWhy(tool.inputSchema, call.input).input;
+      const perCall = alwaysAsksPerCall(tool, withoutWhy);
+      const never = unaskedAtNever(level, tool, authority, withoutWhy);
       // A `whyAsks` tool's own `why` never makes a call ask: whether a command waits for a person is what the
       // command does, judged by the computer (held below), the same with or without a reason.
       const wouldAsk = needsApproval(tool, decision);
@@ -1714,12 +1747,14 @@ export function createToolGateway(deps: {
           : null;
       if (keysAsk !== null) approves = true;
       // "Pode fazer merge sem perguntar": a merge in a repository its owner or an admin chose, with no card. An agent
-      // that never asks merges anywhere it may, and leaves the same receipt.
-      const mergeAlone: MergeDone | null = approves
-        ? await connectorMerge(ctx, tool, call.input)
-        : unasked
-          ? mergeOfCall(tool, call.input)
-          : null;
+      // that never asks merges anywhere it may, and leaves the same receipt. Neither for a call asked every time
+      // (`alwaysAsksPerCall`), which a merge by its scope is.
+      const mergeAlone: MergeDone | null =
+        approves && !perCall
+          ? await connectorMerge(ctx, tool, call.input)
+          : unasked
+            ? mergeOfCall(tool, call.input)
+            : null;
       if (mergeAlone) approves = false;
       // Approved ahead: the exact call a person approved for this routine run's slot runs like an allowed one, why
       // or not; the one they refused never runs, whatever the agent's level, a write its creator's run does unasked too.
@@ -1734,7 +1769,9 @@ export function createToolGateway(deps: {
                 connectionId: tool.connectionId ?? null,
                 params: call.input,
               }),
-              level,
+              // One ahead without a person's yes (stored already approved at "Nunca perguntar") is not enough for a
+              // call asked every time.
+              perCall ? "risky" : level,
             )
           : null;
       if (ahead?.status === "refused") {

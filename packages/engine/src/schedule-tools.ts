@@ -611,7 +611,7 @@ function routineOwnActions(input: Record<string, unknown>, current: readonly str
 async function ownActionsText(ctx: ToolContext, r: RoutineView) {
   const level = await approvalsLevelOf(ctx.db, ctx.orgId, r.agentId);
   if (level === "never") {
-    return " Its agent is set to never ask: every run does what its instructions say, in connected apps too, with no approval. Tell the person exactly this.";
+    return " Its agent is set to never ask: every run does what its instructions say, in connected apps too, with no approval, but a merge, a deploy and the like, and a send that isn't one of its own actions, which ask a person on every call. Tell the person exactly this.";
   }
   if (level === "always") return " Its agent is set to always ask: every change a run makes asks a person first.";
   const apps = r.ownActions.filter((a) => !vaultKeyOf(a));

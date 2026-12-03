@@ -486,11 +486,11 @@ describe("Aprovar sempre", () => {
     expect(mcp.calls).toHaveLength(1);
   });
 
-  test("merge, deploy, workflows, sends, GraphQL and SQL are offered like any action, and the rule then holds", async () => {
+  test("merge, deploy, workflows, sends, GraphQL and SQL ask on every call and are never kept; the rest are", async () => {
     f = await setup();
     const { mcp, gateway, serverId } = await world(f);
     const ctx = await runOf(f);
-    const slugs = [
+    const perCall = [
       "GITHUB_MERGE_A_PULL_REQUEST",
       "GITHUB_CREATE_A_DEPLOYMENT",
       "GITHUB_CREATE_A_WORKFLOW_DISPATCH_EVENT",
@@ -510,9 +510,16 @@ describe("Aprovar sempre", () => {
       "SUPABASE_BETA_RUN_SQL_QUERY",
       "CLOUDFLARE_EXECUTE_D1_QUERY",
       "VERCEL_EXECUTE_SANDBOX_COMMAND",
-      "GITHUB_CREATE_A_PULL_REQUEST",
-      "GITHUB_ADD_LABELS_TO_AN_ISSUE",
     ];
+    // ADR 0173, addendum 2026-12-02: no "Aprovar sempre" for these, and approving one for good is refused.
+    for (const slug of perCall) {
+      const ask = asked(await invoke(gateway, ctx, EXEC, { ...exec(slug), why: WHY }));
+      expect({ slug, offered: ask.approveAlways }).toEqual({ slug, offered: null });
+      await expect(decide(f, f.owner.id, ask.id, { decision: "approve", always: true })).rejects.toThrow(
+        "can't be approved for good",
+      );
+    }
+    const slugs = ["GITHUB_CREATE_A_PULL_REQUEST", "GITHUB_ADD_LABELS_TO_AN_ISSUE"];
     for (const slug of slugs) {
       const ask = asked(await invoke(gateway, ctx, EXEC, { ...exec(slug), why: WHY }));
       expect(ask.approveAlways).toEqual({ tool: COMPOSIO_EXECUTOR, actions: [slug] });
@@ -524,7 +531,7 @@ describe("Aprovar sempre", () => {
     expect((await rules(f)).map((r) => [r.connectionId, r.action])).toEqual(slugs.map((slug) => [serverId, slug]));
   });
 
-  test("the workbench and the proxy ask even set to write, and are offered like any tool", async () => {
+  test("the workbench and the proxy ask even set to write; the workbench is offered, the raw request never", async () => {
     f = await setup();
     const { mcp, gateway, deps, serverId } = await world(f);
     await saveCustomTools(deps, f.owner.id, f.org.id, serverId, {
@@ -541,7 +548,7 @@ describe("Aprovar sempre", () => {
     ];
     for (const [tool, input] of calls) {
       const ask = asked(await invoke(gateway, ctx, `composio_${tool}`, { ...input, why: WHY }));
-      expect(ask.approveAlways).toEqual({ tool, actions: [] });
+      expect(ask.approveAlways).toEqual(tool === PROXY ? null : { tool, actions: [] });
     }
     expect(mcp.calls).toEqual([]);
   });
@@ -611,7 +618,7 @@ describe("Aprovar sempre", () => {
     expect((await invoke(gateway, ctx, "composio_close_ticket", { id: 2 })).type).toBe("result");
   });
 
-  test("a custom server's tool that asks is offered, a deploy, a delete and a code runner too", async () => {
+  test("a custom server's tool that asks is offered, a delete too; a deploy and a code runner never", async () => {
     f = await setup();
     const mcp = imageMcp();
     const server = await connectServer(f, mcp, "Higgsfield", "https://mcp.higgsfield.example/mcp");
@@ -623,13 +630,13 @@ describe("Aprovar sempre", () => {
     expect((await invoke(gateway, ctx, "higgsfield_generate_image", { prompt: "outra", why: WHY })).type).toBe(
       "result",
     );
-    for (const [tool, input] of [
-      ["deploy_site", { site: "loja" }],
-      ["run_script", { code: "rm -rf /" }],
-      ["delete_image", { id: "img-1" }],
+    for (const [tool, input, offered] of [
+      ["deploy_site", { site: "loja" }, false],
+      ["run_script", { code: "rm -rf /" }, false],
+      ["delete_image", { id: "img-1" }, true],
     ] as const) {
       const other = asked(await invoke(gateway, ctx, `higgsfield_${tool}`, { ...input, why: WHY }));
-      expect(other.approveAlways).toEqual({ tool, actions: [] });
+      expect(other.approveAlways).toEqual(offered ? { tool, actions: [] } : null);
     }
     expect(mcp.calls.map((c) => c.tool)).toEqual(["generate_image"]);
   });
@@ -833,7 +840,8 @@ describe("Aprovar sempre leituras", () => {
     const { mcp, gateway, serverId, name } = await sqlWorld(f);
     const ctx = await runOf(f);
     const write = asked(await invoke(gateway, ctx, name, sql("delete from orders")));
-    expect(write.approveAlways).toEqual({ tool: "execute_sql", actions: [] });
+    // SQL runs whatever it says: the tool itself is never kept (ADR 0173, addendum 2026-12-02).
+    expect(write.approveAlways).toBeNull();
     const read = asked(await invoke(gateway, ctx, name, sql(READ)));
     expect(read.approveAlways).toEqual({ tool: "execute_sql", actions: ["sql-read:project_id=proj-a"] });
     await decide(f, f.owner.id, read.id, { decision: "approve", always: true });

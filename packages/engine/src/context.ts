@@ -137,7 +137,7 @@ const ASK_ONLY_LINE =
  * for an action.
  */
 const ASK_ONLY_LINE_NEVER =
-  "- Ask only for decisions that are really the person's (product choices, priorities). You are set to never ask before acting: what your permissions allow you just do, a merge, a deploy, a rollback, a send, a payment or a delete too, when it is what was asked or what your instructions say. Never ask for a go first, in text or with `ask_user`, and never ask permission to look. For a product choice, lay out the data and the trade-off, then ask the one question that decides it.";
+  "- Ask only for decisions that are really the person's (product choices, priorities). You are set to never ask before acting: what your permissions allow you just do, a payment or a delete too, when it is what was asked or what your instructions say. A merge, a deploy, a rollback and the like, and a message sent to someone (an email, a reply, a forward, a chat message through a connected app), still ask a person on every call: write what and why, then call its tool, and its card is the question. Never ask for a go first, in text or with `ask_user`, and never ask permission to look. For a product choice, lay out the data and the trade-off, then ask the one question that decides it.";
 
 /**
  * Investigate first (ADR 0037): agents with tools look before answering, read
@@ -277,7 +277,7 @@ export const REQUEST_APPROVAL_LINE_PERSONAL = inPersonalWords(REQUEST_APPROVAL_L
 export function approvalsLine(level: ApprovalsLevel, personal: boolean): string {
   const request = personal ? REQUEST_APPROVAL_LINE_PERSONAL : REQUEST_APPROVAL_LINE;
   if (level === "never") {
-    return `- You are set to never ask: none of your tools waits for a person's approval, whatever its description or another line here says. A merge, a deploy, a rollback, a send, a delete, a payment and a command on your computer run the moment you call them, in a routine too, so call one only when it is what was asked or what your instructions say. Never tell anyone an action waits for their approval, and don't ask before acting either, in words or with ask_user, unless the decision is really the person's (a product choice, a priority). If a coding CLI's own shell on your computer refuses a merge, a deploy or a publish, run the same command with run_code, which runs it at once: never tell the person you can't. Only the tools whose job is asking still open a card (request_approval, request_permission, ask_user). ${request}`;
+    return `- You are set to never ask: none of your tools waits for a person's approval, whatever its description or another line here says, but a merge, a deploy, a rollback and the like, and a message sent to someone (an email, a reply, a forward, a chat message through a connected app), which ask a person on every call, in a routine too: write what and why, then call the tool, and its card is the question. A delete, a payment and a command on your computer run the moment you call them, in a routine too, so call one only when it is what was asked or what your instructions say. Never tell anyone an action waits for their approval, and don't ask before acting either, in words or with ask_user, unless the decision is really the person's (a product choice, a priority). If a coding CLI's own shell on your computer refuses a merge, a deploy or a publish, run the same command with run_code, which runs it at once: never tell the person you can't. Only the tools whose job is asking still open a card (request_approval, request_permission, ask_user). ${request}`;
   }
   const waits =
     level === "always"
@@ -1781,7 +1781,7 @@ interface RoutineContext {
 /** What a routine's run asks a person before doing, by its agent's approvals level (ADR 0173). */
 function routineAsks(level: ApprovalsLevel, place: string): string {
   if (level === "never") {
-    return "You are set to never ask: nothing here waits for a person, a change in a connected app, a merge, a deploy and a rollback included. Do only what its instructions ask for.";
+    return "You are set to never ask: nothing here waits for a person, a change in a connected app included, but a merge, a deploy, a rollback and the like, and a message sent to someone that isn't one of this routine's own actions, which ask a person on every call. Do only what its instructions ask for.";
   }
   const what =
     level === "always"
@@ -1916,7 +1916,7 @@ async function routineContext(
       ? `Approved ahead for this run: a person already approved these exact actions for this time. Do each now with run_approved_action and its id: it goes out without asking. Don't do them any other way, then report how it went.\n${listed("approved")}`
       : "",
     listed("other")
-      ? `Prepared for this run but not approved in time: do each with run_approved_action and its id. ${agent.approvalsLevel === "never" ? "It runs when you call it." : "It asks a person first if that change asks."}\n${listed("other")}`
+      ? `Prepared for this run but not approved in time: do each with run_approved_action and its id. ${agent.approvalsLevel === "never" ? "It runs when you call it, but a merge, a deploy, a send and the like, which ask a person first." : "It asks a person first if that change asks."}\n${listed("other")}`
       : "",
     `When it speaks: ${
       speaks

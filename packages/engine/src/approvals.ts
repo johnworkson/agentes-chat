@@ -53,7 +53,15 @@ import { quietEnd, withMootRequest } from "./parked-asks";
 import { maySql, type RolePermission } from "./permissions";
 import { accountInUse } from "./standing";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
-import { AHEAD_GRACE_MS, type Approval, asksByChoice, isSensitive, readsSqlOnly, routineCall } from "./tools/gateway";
+import {
+  AHEAD_GRACE_MS,
+  alwaysAsksPerCall,
+  type Approval,
+  asksByChoice,
+  isSensitive,
+  readsSqlOnly,
+  routineCall,
+} from "./tools/gateway";
 import { canonicalJson } from "./tools/json-schema";
 import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
 import type { ApprovalOrigin } from "./tools/run-policy";
@@ -1342,7 +1350,8 @@ const RELEASED = {
  * The agents' or a connection's tools changed so that requests still waiting would no longer ask (an agent set to
  * "Nunca perguntar", a tool moved off "Pede sua aprovação"): each is canceled, nothing is done, and its run wakes and
  * reads that it may call it again, now without a card. Never auto-approved: the agent redoes the call as things are
- * now. `agentIds`: runs' requests of those agents, if they now never ask, except a tool whose job is asking.
+ * now. `agentIds`: runs' requests of those agents, if they now never ask, except a tool whose job is asking and a call
+ * asked every time by its name or scope (`alwaysAsksPerCall`: a merge, a send), which would only ask again.
  * `connectionId`: a person's runs' requests of those tools (`tools`, under the connection's `prefix`) whose agent asks
  * only for what is marked to ask, except one sensitive by its name.
  */
@@ -1379,7 +1388,9 @@ export async function releaseUnasked(
       .map((r) => r.approval)
       .filter((a) => {
         const tool = { name: a.tool, scope: a.scope, connectionId: a.connectionId };
-        return byAgent ? !asksByChoice(tool) : !isSensitive({ ...tool, sensitive: false });
+        return byAgent
+          ? !asksByChoice(tool) && !alwaysAsksPerCall(tool, a.params)
+          : !isSensitive({ ...tool, sensitive: false });
       })
       .map((a) => a.id);
     if (free.length === 0) return [];

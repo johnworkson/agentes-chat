@@ -28,7 +28,7 @@ const crm: ToolSource = {
   name: "crm",
   tools: async () => [
     {
-      name: "crm_send_quote",
+      name: "crm_issue_quote",
       description: "Send a quote to a customer",
       scope: "",
       sensitive: true,
@@ -42,7 +42,7 @@ const crm: ToolSource = {
   ],
 };
 
-const quote = (customer: string) => ({ name: "crm_send_quote", input: { customer, why: WHY } });
+const quote = (customer: string) => ({ name: "crm_issue_quote", input: { customer, why: WHY } });
 
 /**
  * Two messages to the agent in the main timeline, the second sent while the first one's run waits: two
@@ -147,6 +147,14 @@ test("set to never ask: its waiting requests are canceled and its runs call them
   expect(pending).toEqual([]);
 });
 
+test("set to never ask: a send keeps waiting, as it asks on every call (ADR 0173, addendum 2026-12-02)", async () => {
+  const { first, second } = await twoTopLevel();
+  await f.db.update(schema.approvals).set({ tool: "crm_send_quote" }).where(eq(schema.approvals.id, first.id));
+  await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never" }, { pubsub: f.pubsub });
+  expect((await row(first.id))?.status).toBe("pending");
+  expect((await row(second.id))?.status).toBe("canceled");
+});
+
 test("the workspace set to never ask: the agents that follow it let their waiting requests go", async () => {
   const { first } = await twoTopLevel();
   await setWorkspaceApprovalsLevel(f.db, f.owner.id, f.org.id, "never", { pubsub: f.pubsub });
@@ -160,7 +168,7 @@ test("a tool moved off 'Pede sua aprovação' frees a person's run's request of 
   const freed = await releaseUnasked({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
     connectionId: CONNECTION,
     prefix: "crm",
-    tools: ["send_quote"],
+    tools: ["issue_quote"],
   });
   expect(freed.map((a) => a.id)).toContain(first.id);
   expect((await row(first.id))?.status).toBe("canceled");
@@ -168,7 +176,7 @@ test("a tool moved off 'Pede sua aprovação' frees a person's run's request of 
   const none = await releaseUnasked({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
     connectionId: "0f1e2d3c-4b5a-4968-8776-655443322110",
     prefix: "crm",
-    tools: ["send_quote"],
+    tools: ["issue_quote"],
   });
   expect(none).toEqual([]);
 });

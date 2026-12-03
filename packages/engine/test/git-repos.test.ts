@@ -217,42 +217,26 @@ describe('"Pode fazer merge sem perguntar": the GitHub connector', () => {
   }
   const WHY = "The checks passed and the change was reviewed: this action finishes what was asked.";
 
-  test("a chosen repository: it runs with no card, in the audit, with a receipt nothing undoes", async () => {
+  // ADR 0173, addendum 2026-12-02: a merge asks on every call. A chosen repository and "Nunca perguntar" no longer
+  // spare its card on the connector (the computer still reads the list, `mergeReposOfCall`).
+  test("a chosen repository still asks for a merge, with no audit line or receipt of one done alone", async () => {
     const { github, ctx, merge } = await world();
     await setAgentMergeRepositories(f.db, f.owner.id, f.org.id, f.agent.id, ["acme/app"]);
-    const done = await merge("Acme/App", 7);
-    expect(done.type).toBe("result");
-    expect(github.calls.map((c) => [c.tool, c.args.pullNumber])).toEqual([["merge_pull_request", 7]]);
-    expect(await f.db.select().from(schema.approvals)).toEqual([]);
-    const [audit] = await f.db
+    expect((await merge("Acme/App", 7, WHY)).type).toBe("approval");
+    expect(github.calls).toEqual([]);
+    const alone = await f.db
       .select()
       .from(schema.auditLog)
       .where(eq(schema.auditLog.action, "agent.merged_without_asking"));
-    expect(audit).toMatchObject({
-      actorType: "agent",
-      actorId: f.agent.id,
-      targetId: "Acme/App",
-      details: { pr: 7, ref: null, tool: "github_merge_pull_request" },
-      runId: ctx.runId,
-    });
-    const [receipt] = await f.db.select().from(schema.agentActions).where(eq(schema.agentActions.runId, ctx.runId));
-    expect(receipt).toMatchObject({ kind: "pr.merged", params: { repo: "Acme/App", number: 7 } });
-    expect(receipt?.undoableUntil).toEqual(receipt?.createdAt);
+    expect(alone).toEqual([]);
+    expect(await f.db.select().from(schema.agentActions).where(eq(schema.agentActions.runId, ctx.runId))).toEqual([]);
   });
 
-  test("an agent that never asks merges in any repository it may use, with the same audit line and receipt", async () => {
-    const { github, ctx, merge } = await world();
+  test("an agent that never asks still asks for a merge", async () => {
+    const { github, merge } = await world();
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never" });
-    expect((await merge("acme/api", 9)).type).toBe("result");
-    expect(github.calls.map((c) => [c.tool, c.args.pullNumber])).toEqual([["merge_pull_request", 9]]);
-    expect(await f.db.select().from(schema.approvals)).toEqual([]);
-    const [audit] = await f.db
-      .select()
-      .from(schema.auditLog)
-      .where(eq(schema.auditLog.action, "agent.merged_without_asking"));
-    expect(audit).toMatchObject({ targetId: "acme/api", details: { pr: 9, tool: "github_merge_pull_request" } });
-    const [receipt] = await f.db.select().from(schema.agentActions).where(eq(schema.agentActions.runId, ctx.runId));
-    expect(receipt).toMatchObject({ kind: "pr.merged", params: { repo: "acme/api", number: 9 } });
+    expect((await merge("acme/api", 9, WHY)).type).toBe("approval");
+    expect(github.calls).toEqual([]);
   });
 
   test("the connector's own way to open a pull request asks nobody on a routine's run; its merge does", async () => {

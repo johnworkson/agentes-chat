@@ -291,7 +291,7 @@ test("a mailbox's card offers no Aprovar sempre, and a card that names who decid
   expect(once.status).toBe("approved");
 });
 
-test("an agent that never asks sends from someone's own mailbox without a card; the mailbox's recipients still bind", async () => {
+test("an agent that never asks still asks before a send from someone's own mailbox; its recipients still bind", async () => {
   m = await mailSetup();
   const { f } = m;
   const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -304,14 +304,13 @@ test("an agent that never asks sends from someone's own mailbox without a card; 
     m.tools.invoke(await runFor(caio.id), {
       toolUseId: `tu_${to}`,
       name: "mail_support_send",
-      input: { to: [to], subject: "Proposta", body: "Segue a proposta." },
+      input: { to: [to], subject: "Proposta", body: "Segue a proposta.", why: WHY },
     });
-  const sent = await send("client@example.com");
-  expect(sent).toMatchObject({ type: "result" });
-  expect(sent.type === "result" && sent.output.isError).toBeFalsy();
+  // A send asks on every call, whatever the level (ADR 0173, addendum 2026-12-02).
+  expect(await send("client@example.com")).toMatchObject({ type: "approval" });
   const outside = await send("someone@example.org");
   expect(outside.type === "result" && outside.output.isError).toBe(true);
-  expect(await f.db.select().from(schema.approvals)).toEqual([]);
+  expect(await f.db.select().from(schema.approvals)).toHaveLength(1);
 });
 
 /** The agent answers its owner alone and holds the owner's mailbox; `carla` is an admin. */

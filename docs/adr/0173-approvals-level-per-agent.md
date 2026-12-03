@@ -279,3 +279,58 @@ was now. What each level means, and who may change it (`changesWhenAsks`), are u
 4. **The saved choice stays in view.** A saved change, and its Undo, write the levels the server now holds into the
    agents' list (and the workspace's into its settings) before they are read again (`changeWhenAsksMutation`,
    `undoWhenAsksMutation` in the client), so a row showing the level never goes back to the old one in between.
+
+## Addendum 2026-12-02: merge, deploy and a send ask on every call
+
+A level set once on an agent's page, or a kind someone approved for good months ago, was all that stood between an
+agent and an email sent to a customer, a message posted to a channel outside the company or a merge to the main
+branch. People asked that these keep a person in front of every call, whatever the agent's level, while everything
+else keeps the levels above.
+
+1. **One predicate, `alwaysAsksPerCall(tool, input?)`** (`packages/engine/src/tools/gateway.ts`): a call is asked every
+   time when the tool's name, the server's own name for it (`rememberAs`), its scope or, given the call's input, the
+   actions it runs (a tool that runs others) match `alwaysAsks` (merge, deploy, rollback, what starts them under
+   another name, what runs whatever its arguments say: a release, a build, a workflow, a dispatch, a trigger, a
+   script, a raw request, GraphQL, SQL) or send a message (`sendsMessage` in `connectors/classify.ts`: a send, a reply
+   or a forward in any form, or a message, an email or a tweet posted or scheduled; the scope `mail:send` too). A
+   share, a publish and an invite are not sends.
+2. **It only keeps a card that would show.** Whether a call asks is decided as before (the policy, a tool marked
+   sensitive, a tool an admin set to ask). The predicate removes what lifts that card, and adds none: a read
+   (`list_releases`), a write that nothing marks as asking and our own tools that never open a card (`post_message`,
+   `send_dm`) run as before.
+3. **What no longer lifts it**, for such a call:
+   - "Nunca perguntar" (`unaskedAtNever`, which now reads the call's input). The listing shows the tool with its
+     required `why`, a held `schedule_action` is stored waiting for a person rather than already approved, and an
+     action approved ahead counts only when a person approved it (one stored approved at `never` before this
+     addendum is not enough).
+   - "Aprovar sempre": the card offers none (`rememberKinds` keeps nothing, so approving for good is refused), and a
+     rule kept before this addendum covers nothing (`wholeToolKey` and the call's own check ignore it). SQL the
+     Postgres guard proves read-only is still kept as its project's reads: a read is not what makes the tool ask.
+   - "Pode fazer merge sem perguntar" on the GitHub connector (`connectorMerge`): a merge asks in a chosen repository
+     too.
+   - Setting an agent or the workspace to "Nunca perguntar" no longer cancels such a waiting card
+     (`releaseUnasked`): it would only ask again.
+4. **What still lifts it, on purpose.**
+   - A routine's own actions (`routines.own_actions`, "Sempre nesta rotina"): a routine's creator, who decides the
+     agent's approvals, listed that send as the routine's job (ADR 0053, addendum 2026-11-13). Merge, deploy and the
+     rest of `alwaysAsks` were never allowed there (`ownActionsOf`, `aheadRefusal`); sends are, so routines that
+     email or post a report keep working. Sends stay out of `alwaysAsks` for that reason, and so a person may still
+     approve one exact send ahead.
+   - An action a person approved ahead for one routine run (ADR 0015 addendum): that is a person's yes to that exact
+     call.
+5. **Known gaps, not closed here.** A command on the agent's computer (`run_code` with `gh pr merge`, a deploy CLI) is
+   judged by the computer's command policy, its kinds and the level as before: the predicate reads tool names, not
+   commands. A mailbox whose own setting lets its sends go without asking is checked by the mailbox (ADR 0038) before
+   this rule: at `risky` its send was never marked to ask.
+6. **What the agent is told** follows: the `never` lines (`approvalsLine`, `ASK_ONLY_LINE_NEVER`, a routine's brief
+   and what its own actions cover) say that a merge, a deploy, a rollback and the like, and a message sent to
+   someone, still ask on every call.
+
+Consequences:
+
+- At "Nunca perguntar" an agent that sends mail, posts to a chat or merges now waits for a person on each of those
+  calls. The rest of what `never` lifts is unchanged.
+- "Aprovar sempre" rules kept for such tools stay in the table, listed in the agent's settings, and cover nothing;
+  removing them is a person's choice.
+- An agent's "Pode fazer merge sem perguntar" list still reaches its computer (`mergeReposOfCall`), where the runner
+  decides a held `gh pr merge`; on the connector it no longer spares the card.
