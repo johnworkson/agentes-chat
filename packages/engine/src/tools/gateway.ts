@@ -60,6 +60,7 @@ import { isRightHand, RIGHT_HAND_NOT_OFFERED } from "../right-hand";
 import { type RoutineBrief, routineBriefOf } from "../routine-brief";
 import { keysOfCall, RUN_CODE_TOOL, routineKeysAllowed, routineKeysKind } from "../routine-keys";
 import { addRunStep } from "../runs";
+import { SANDBOX_SCOPE } from "../sandbox-scope";
 import { describeWhen } from "../schedule";
 import { REQUEST_SECRET_TOOL } from "../secrets";
 import { surfaceGate } from "../surfaces/turn";
@@ -162,13 +163,16 @@ export const alwaysAsks = (name: string) => {
  * (`sendsMessage`), by the tool's name, the server's own name for it, its scope or the actions it runs. It only keeps
  * a card that would show: a call that asks nobody at the agent's level (a read, a write, our own `post_message`)
  * runs as before. Sends stay out of `alwaysAsks`: a routine's creator may still list one as the routine's own job
- * (`ownJobCovers`, "Sempre nesta rotina"), and a person may still approve one exact send ahead.
+ * (`ownJobCovers`, "Sempre nesta rotina"), and a person may still approve one exact send ahead. Our own scope for
+ * commands on the agent's computer (`sandbox:run`, which `alwaysAsks` reads as "run" after the app) is not read: what
+ * a command does is the computer's command policy to judge, as before.
  */
 export const alwaysAsksPerCall = (
-  tool: Pick<ToolDefinition, "name" | "rememberAs" | "scope" | "actions">,
+  tool: Pick<ToolDefinition, "name" | "rememberAs" | "scope" | "actions" | "connectionId">,
   input?: Record<string, unknown>,
 ) => {
-  const names = [tool.name, tool.rememberAs ?? "", tool.scope, ...((input && tool.actions?.(input)) ?? [])];
+  const scope = !tool.connectionId && tool.scope === SANDBOX_SCOPE ? "" : tool.scope;
+  const names = [tool.name, tool.rememberAs ?? "", scope, ...((input && tool.actions?.(input)) ?? [])];
   return names.some((name) => name !== "" && (alwaysAsks(name) || sendsMessage(name)));
 };
 

@@ -832,7 +832,8 @@ describe("asked on every call: merge, deploy, a send and the like (ADR 0173, add
     expect(alwaysAsksPerCall(runner, { slugs: ["SLACK_CHAT_POST_MESSAGE"] })).toBe(true);
     expect(alwaysAsksPerCall(runner, { slugs: ["SHOP_UPDATE_ORDER"] })).toBe(false);
     expect(alwaysAsksPerCall(runner)).toBe(false);
-    for (const tool of [READ, WRITE, SENSITIVE, CREATE_PR, GITLAB_MR, CLOSE_ISSUES]) {
+    // A command on the computer is the command policy's to judge, not this rule (`sandbox:run` reads as "run").
+    for (const tool of [READ, WRITE, SENSITIVE, CREATE_PR, GITLAB_MR, CLOSE_ISSUES, RUN_CODE]) {
       expect({ tool: tool.name, perCall: alwaysAsksPerCall(tool) }).toEqual({ tool: tool.name, perCall: false });
     }
   });
