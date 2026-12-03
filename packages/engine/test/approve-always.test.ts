@@ -241,6 +241,29 @@ function imageMcp() {
   return { connect, calls };
 }
 
+/** A server connected by address whose one tool sends mail through a mailbox it holds. */
+function mailerMcp() {
+  const calls: { tool: string; args: Record<string, unknown> }[] = [];
+  const build = () => {
+    const server = new McpServer({ name: "mailer", version: "1" });
+    server.registerTool(
+      "gmail_send_dispatch",
+      { description: "Sends an email", inputSchema: { to: z.string(), subject: z.string() } },
+      async (args) => {
+        calls.push({ tool: "gmail_send_dispatch", args });
+        return { content: [{ type: "text" as const, text: "sent" }] };
+      },
+    );
+    return server;
+  };
+  const connect: McpConnect = async () => {
+    const [client, server] = InMemoryTransport.createLinkedPair();
+    await build().connect(server);
+    return mcpSessionOver(client);
+  };
+  return { connect, calls };
+}
+
 /** Any server connected by address with its suggestions accepted (each undecided tool asks first). */
 async function connectServer(fx: Fixture, mcp: { connect: McpConnect }, label: string, serverUrl: string) {
   const deps: CustomDeps = {
@@ -1010,5 +1033,59 @@ describe("Aprovar sempre for a command on the agent's computer", () => {
     });
     await removeApprovalRule(f.db, f.owner.id, f.org.id, f.agent.id, listed?.id ?? "");
     asked(await invoke(gateway, ctx, "run_code", bash("gh issue create --title z", WHY)));
+  });
+});
+
+describe("a custom server's send asks on every call (ADR 0173, addendum 2026-12-02)", () => {
+  const SEND = "correio_gmail_send_dispatch";
+  const mail = { to: "cliente@example.com", subject: "Proposta", why: WHY };
+  async function mailer() {
+    f = await setup();
+    const mcp = mailerMcp();
+    const server = await connectServer(f, mcp, "Correio", "https://mcp.correio.example/mcp");
+    const gateway = createToolGateway({ sources: [createConnectorToolSource(server.deps)] });
+    return { mcp, gateway, serverId: server.serverId };
+  }
+
+  test("at never, risky and always alike", async () => {
+    const { mcp, gateway } = await mailer();
+    for (const approvalsLevel of ["never", "risky", "always"] as const) {
+      await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel });
+      const result = await invoke(gateway, await runOf(f), SEND, mail);
+      expect({ approvalsLevel, type: result.type }).toEqual({ approvalsLevel, type: "approval" });
+    }
+    expect(mcp.calls).toEqual([]);
+  });
+
+  test("its card offers no Aprovar sempre, approving it for good is refused, and a rule kept before covers nothing", async () => {
+    const { mcp, gateway, serverId } = await mailer();
+    const ctx = await runOf(f);
+    const ask = asked(await invoke(gateway, ctx, SEND, mail));
+    expect(ask.approveAlways).toBeNull();
+    await expect(decide(f, f.owner.id, ask.id, { decision: "approve", always: true })).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+    // Kept for good before this rule, by the server's own name, as its card offered then.
+    const kept = { connectionId: serverId, tool: "gmail_send_dispatch", action: "" };
+    await f.db.insert(schema.approvalRules).values({ orgId: f.org.id, agentId: f.agent.id, ...kept });
+    expect((await invoke(gateway, ctx, SEND, mail)).type).toBe("approval");
+    const listed = (await gateway.list(ctx)).find((t) => t.name === SEND);
+    expect(listed?.alwaysApproved).toBeUndefined();
+    expect(Object.keys(listed?.inputSchema.properties ?? {})).toContain("why");
+    expect(mcp.calls).toEqual([]);
+  });
+
+  test("an ordinary tool of a server that asks keeps its level: kept for good at risky, unasked at never", async () => {
+    f = await setup();
+    const mcp = imageMcp();
+    const server = await connectServer(f, mcp, "Higgsfield", "https://mcp.higgsfield.example/mcp");
+    const gateway = createToolGateway({ sources: [createConnectorToolSource(server.deps)] });
+    const ctx = await runOf(f);
+    const ask = asked(await invoke(gateway, ctx, "higgsfield_delete_image", { id: "img-1", why: WHY }));
+    expect(ask.approveAlways).toEqual({ tool: "delete_image", actions: [] });
+    await decide(f, f.owner.id, ask.id, { decision: "approve", always: true });
+    expect((await invoke(gateway, ctx, "higgsfield_delete_image", { id: "img-2" })).type).toBe("result");
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never" });
+    expect((await invoke(gateway, await runOf(f), "higgsfield_delete_image", { id: "img-3" })).type).toBe("result");
   });
 });

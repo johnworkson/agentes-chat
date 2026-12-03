@@ -852,7 +852,7 @@ describe("asked on every call: merge, deploy, a send and the like (ADR 0173, add
     f = undefined as unknown as Fixture;
   });
 
-  test("its card offers no Aprovar sempre, and a rule kept before still asks and lists it as asking", async () => {
+  test("its card offers no Aprovar sempre, and it lists as asking", async () => {
     await world("risky");
     const ctx = await runAs("person");
     const first = await tools().invoke(ctx, {
@@ -861,10 +861,6 @@ describe("asked on every call: merge, deploy, a send and the like (ADR 0173, add
       input: { id: "1", why: WHY },
     });
     expect(first.type === "approval" && first.approval.approveAlways).toBeNull();
-    // Kept for good before this rule, by the server's own name, as a card would have kept it.
-    const kept = { connectionId: CONNECTION, tool: "gmail_send_dispatch", action: "" };
-    await f.db.insert(schema.approvalRules).values({ orgId: f.org.id, agentId: f.agent.id, ...kept });
-    expect(await outcome(ctx, DISPATCH)).toBe("asked");
     const listed = new Map((await tools().list(ctx)).map((t) => [t.name, t]));
     expect(requiresWhy(listed.get(DISPATCH.name))).toBe(true);
     expect(listed.get(DISPATCH.name)?.alwaysApproved).toBeUndefined();
@@ -873,25 +869,25 @@ describe("asked on every call: merge, deploy, a send and the like (ADR 0173, add
 
   test("an ordinary sensitive tool keeps its level: unasked at never, kept for good at risky, asked at always", async () => {
     await world("never");
-    expect(await outcome(await runAs("person"), SENSITIVE, { id: "1" })).toBe("ran");
+    expect(await outcome(await runAs("person"), CLOSE_ISSUES, { id: "1" })).toBe("ran");
     await f.close();
 
     await world("risky");
     const ctx = await runAs("person");
     const first = await tools().invoke(ctx, {
-      toolUseId: "tu_sens",
-      name: SENSITIVE.name,
+      toolUseId: "tu_close",
+      name: CLOSE_ISSUES.name,
       input: { id: "1", why: WHY },
     });
-    expect(first.type === "approval" && first.approval.approveAlways).toEqual({ tool: SENSITIVE.name, actions: [] });
+    expect(first.type === "approval" && first.approval.approveAlways).toEqual({ tool: CLOSE_ISSUES.name, actions: [] });
     await f.db
       .insert(schema.approvalRules)
-      .values({ orgId: f.org.id, agentId: f.agent.id, connectionId: CONNECTION, tool: SENSITIVE.name, action: "" });
-    expect(await outcome(ctx, SENSITIVE, { id: "1" })).toBe("ran");
+      .values({ orgId: f.org.id, agentId: f.agent.id, connectionId: null, tool: CLOSE_ISSUES.name, action: "" });
+    expect(await outcome(ctx, CLOSE_ISSUES, { id: "1" })).toBe("ran");
     await f.close();
 
     await world("always");
-    expect(await outcome(await runAs("person"), SENSITIVE)).toBe("asked");
+    expect(await outcome(await runAs("person"), CLOSE_ISSUES)).toBe("asked");
   });
 });
 
