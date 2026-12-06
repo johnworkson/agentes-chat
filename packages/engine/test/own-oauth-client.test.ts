@@ -11,6 +11,7 @@ import {
   ForbiddenError,
   type McpConnect,
   mcpSessionOver,
+  openConnectionSecret,
   ownOAuthClient,
   removeOwnOAuthClient,
   revokeConnection,
@@ -151,6 +152,9 @@ test("a server that takes only apps it approved signs in with the admin's own ap
   expect(url.searchParams.get("redirect_uri")).toBe(REDIRECT);
   expect(url.searchParams.get("scope")).toBe("ads_read ads_management");
   expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+  // Google's parameters go only to Google.
+  expect(url.searchParams.has("access_type")).toBe(false);
+  expect(url.searchParams.has("prompt")).toBe(false);
   expect(ads.seen.tokenForms[0]?.get("client_id")).toBe("1234567890");
   expect(ads.seen.tokenForms[0]?.get("client_secret")).toBe("fake-app-secret");
   expect(connection.oauthClientId).toBe(row?.id ?? "");
@@ -226,4 +230,72 @@ test("only who manages connectors reads, saves or removes the workspace's own ap
   await expect(
     setOwnOAuthClient(deps, admin.id, f.org.id, { serverUrl: SERVER, clientId: "two words" }),
   ).rejects.toMatchObject({ code: "connector.oauth_client_id" });
+});
+
+test("Google's sign-in asks for offline access and consent, so its MCP servers give a refresh token", async () => {
+  f = await setup();
+  const calendar = "https://calendarmcp.googleapis.com/mcp/v1self";
+  const google = "https://accounts.google.com/";
+  const exchange = "https://oauth2.googleapis.com/token";
+  const seen = { challenge: "", tokenForms: [] as URLSearchParams[] };
+  // Google's MCP servers as far as signing in goes: OpenID discovery only, no registration, a refresh token only for
+  // an authorization that asked for offline access.
+  let offline = false;
+  const http = (async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.toString() === calendar && init?.method === "POST") {
+      return new Response("unauthorized", {
+        status: 401,
+        headers: {
+          "www-authenticate": `Bearer resource_metadata="https://calendarmcp.googleapis.com/.well-known/oauth-protected-resource/mcp/v1self"`,
+        },
+      });
+    }
+    if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) {
+      return Response.json({ resource: calendar, authorization_servers: [google] });
+    }
+    if (url.toString() === "https://accounts.google.com/.well-known/openid-configuration") {
+      return Response.json({
+        issuer: "https://accounts.google.com",
+        authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+        token_endpoint: exchange,
+        code_challenge_methods_supported: ["plain", "S256"],
+        scopes_supported: ["openid", "email", "profile"],
+      });
+    }
+    if (url.toString() === exchange) {
+      const form = new URLSearchParams(String(init?.body));
+      seen.tokenForms.push(form);
+      return Response.json({ access_token: "at-1", expires_in: 3599, ...(offline ? { refresh_token: "rt-1" } : {}) });
+    }
+    return new Response("not found", { status: 404 });
+  }) as unknown as typeof fetch;
+  const deps = depsOf(f, http);
+  await setOwnOAuthClient(deps, f.owner.id, f.org.id, {
+    serverUrl: calendar,
+    clientId: "1234-abc.apps.googleusercontent.com",
+    clientSecret: "fake-google-secret",
+    scopes: "https://www.googleapis.com/auth/calendar.events offline_access",
+  });
+  const started = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: calendar });
+  if (started.status !== "oauth") throw new Error(`expected oauth, got ${JSON.stringify(started)}`);
+  const url = new URL(started.authorizeUrl);
+  expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+  expect(url.searchParams.get("access_type")).toBe("offline");
+  expect(url.searchParams.get("prompt")).toBe("consent");
+  // The admin's scopes go as typed: Google ignores offline_access and doesn't refuse it.
+  expect(url.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/calendar.events offline_access");
+  offline = url.searchParams.get("access_type") === "offline";
+  const { connection } = await completeOAuth(
+    deps,
+    { id: f.owner.id },
+    { state: url.searchParams.get("state") ?? "", code: "c" },
+  );
+  expect(seen.tokenForms[0]?.get("client_secret")).toBe("fake-google-secret");
+  const [row] = await f.db
+    .select()
+    .from(schema.connectorConnections)
+    .where(eq(schema.connectorConnections.id, connection.id));
+  if (!row) throw new Error("no connection");
+  expect(await openConnectionSecret([f.keyWrapper], row)).toMatchObject({ accessToken: "at-1", refreshToken: "rt-1" });
 });

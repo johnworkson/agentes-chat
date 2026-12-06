@@ -246,6 +246,17 @@ export function oauthScope(meta: AuthServerMetadata, scopes: string[]): string |
 }
 
 /**
+ * What an authorization endpoint needs besides the standard parameters. Google's ignores the `offline_access` scope
+ * and gives a refresh token only for `access_type=offline`, and again, for an account that already granted the app,
+ * only with `prompt=consent`: without them its MCP servers' sign-ins end within the hour.
+ */
+export function extraAuthorizeParams(authorizationEndpoint: string): Record<string, string> {
+  return new URL(authorizationEndpoint).hostname === "accounts.google.com"
+    ? { access_type: "offline", prompt: "consent" }
+    : {};
+}
+
+/**
  * The client agentes.chat registered with this issuer for this org, or a new
  * one (Dynamic Client Registration). A registration is reused only while an
  * active connection uses it: once every connection to that server is gone,

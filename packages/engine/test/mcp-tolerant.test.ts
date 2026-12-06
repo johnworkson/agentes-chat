@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { connectCustomServer, type McpConnect, mcpSessionOver, refreshCustomServer, tolerantMcpFetch } from "../src";
+import {
+  connectCustomServer,
+  type McpConnect,
+  mcpSessionOver,
+  refreshCustomServer,
+  tolerantMcpFetch,
+  toolsErrorReason,
+} from "../src";
 import { type Fixture, setup } from "./fixtures";
 
 const SERVER = "https://cnpj.example.com/mcp";
@@ -13,8 +20,10 @@ type Sse = "crlf" | "multiline" | "cr";
  * every JSON-RPC answer. `sse`: answers as an event stream cut in the middle of its lines, with \r\n line endings, the
  * message pretty-printed over several `data:` lines, or bare \r line endings.
  */
-function chattyServer(mode: { sse?: Sse; down?: boolean; twice?: boolean } = {}) {
+function chattyServer(mode: { sse?: Sse; down?: boolean; twice?: boolean; refused?: string } = {}) {
   const fetch: FetchLike = async (_url, init) => {
+    if (mode.refused)
+      return new Response(mode.refused, { status: 403, headers: { "content-type": "application/json" } });
     if (mode.down) return new Response("upstream timed out", { status: 502 });
     if ((init?.method ?? "GET") !== "POST") return new Response(null, { status: 405 });
     const msg = JSON.parse(String(init?.body)) as { id?: number; method: string };
@@ -153,5 +162,41 @@ describe("a server whose tools can't be read", () => {
     if (started.status !== "connected") throw new Error(`expected connected, got ${started.status}`);
     Object.assign(mode, { down: false, twice: true });
     await expect(refreshCustomServer(deps, f.owner.id, f.org.id, started.server.id)).rejects.toThrow();
+  });
+  test("a refusal says its HTTP status first, then at most 200 characters of what the server said", async () => {
+    f = await setup();
+    // A refusal whose body is long JSON: alone, it reads like an answer.
+    const said = JSON.stringify({
+      error: { code: 403, message: `API has not been used in project ${"x".repeat(400)}` },
+    });
+    const connect: McpConnect = async () => over(chattyServer({ refused: said }));
+    const deps = {
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      publicUrl: "https://chat.example.com",
+      resolveHost: async () => ["93.184.216.34"],
+      connect,
+    };
+    const started = await connectCustomServer(deps, f.owner.id, f.org.id, {
+      serverUrl: SERVER,
+      apiKey: "fake-key-not-real",
+      label: "CNPJ",
+    });
+    if (started.status !== "connected") throw new Error(`expected connected, got ${started.status}`);
+    const reason = started.server.toolsError ?? "";
+    expect(reason).toStartWith("HTTP 403: Error POSTing to endpoint: {");
+    expect(reason).toContain("API has not been used");
+    expect(reason.length).toBeLessThanOrEqual("HTTP 403: ".length + 200);
+  });
+
+  test("codes that aren't HTTP statuses add nothing", () => {
+    const failed = (code: unknown, message: string) => Object.assign(new Error(message), { code });
+    expect(toolsErrorReason(failed(-1, "Streamable HTTP error: Unexpected content type: text/html"))).toBe(
+      "Streamable HTTP error: Unexpected content type: text/html",
+    );
+    expect(toolsErrorReason(failed(-32603, "MCP error -32603: boom"))).toBe("MCP error -32603: boom");
+    expect(toolsErrorReason(failed("ECONNREFUSED", "connect ECONNREFUSED"))).toBe("connect ECONNREFUSED");
+    expect(toolsErrorReason(failed(502, "Streamable HTTP error: "))).toBe("HTTP 502");
+    expect(toolsErrorReason("plain")).toBe("plain");
   });
 });

@@ -53,6 +53,7 @@ import {
   authServerMetadata,
   discoveryFailed,
   ensureOAuthClient,
+  extraAuthorizeParams,
   type McpOAuthDeps,
   oauthScope,
   probeMcpServer,
@@ -765,6 +766,21 @@ async function keepAccount(db: Database, c: ConnectorConnection, account: Provid
 export class ToolsUnreadable extends Error {}
 
 /**
+ * Why a server's tools couldn't be read, on one line: an HTTP answer's status first, then at most 200 characters of
+ * what it said. A refusal's body alone (often JSON) doesn't say it was one. The SDK's other codes (-1, JSON-RPC's)
+ * aren't HTTP statuses.
+ */
+export function toolsErrorReason(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  const code = (error as { code?: unknown } | null)?.code;
+  if (!(typeof code === "number" && Number.isInteger(code) && code >= 100 && code <= 599)) {
+    return oneLine(message, 200) || "failed";
+  }
+  const body = oneLine(message.replace(/^Streamable HTTP error: /, ""), 200);
+  return body ? `HTTP ${code}: ${body}` : `HTTP ${code}`;
+}
+
+/**
  * Lists the server's tools again: new ones come in unclassified (hidden from
  * agents until an admin classifies them), gone ones are marked removed. Each
  * gets a suggestion (annotations, the verb, else the judge: its answers are
@@ -793,7 +809,7 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection) 
       await session.close().catch(() => {});
     }
   } catch (error) {
-    const reason = oneLine(error instanceof Error ? error.message : String(error), 200) || "failed";
+    const reason = toolsErrorReason(error);
     deps.log?.warn("custom connector tools unreadable", { orgId: c.orgId, connectionId: c.id, reason });
     await noteRefusedSignIn(deps.db, c, error);
     // A connection marked to reconnect keeps its own reason.
@@ -1103,6 +1119,9 @@ export async function beginMcpOAuth(
   url.searchParams.set("code_challenge_method", "S256");
   url.searchParams.set("resource", input.resource);
   if (scope) url.searchParams.set("scope", scope);
+  for (const [key, value] of Object.entries(extraAuthorizeParams(client.authorizationEndpoint))) {
+    url.searchParams.set(key, value);
+  }
   return { status: "oauth", authorizeUrl: url.toString() };
 }
 
