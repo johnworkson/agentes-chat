@@ -455,6 +455,9 @@ const PLAIN_LINE = new Set([
   "integration.cursor",
   "integration.color",
   "integration.no_webhook",
+  // A personal-only card's team connection by sign-in (ADR 0016, 2026-12-07): the apps never offer it (the web and
+  // the phone hide Team for such a card, or offer the key alone), so only a call to the API reads it.
+  "connector.personal_only",
   "message.empty",
   "rate_limited",
   // A code session (ADR 0215): the apps start one only with words in the field and rename one only to a name, build
