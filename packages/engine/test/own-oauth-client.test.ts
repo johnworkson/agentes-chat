@@ -277,14 +277,23 @@ test("Google's sign-in asks for offline access and consent, so its MCP servers g
     clientSecret: "fake-google-secret",
     scopes: "https://www.googleapis.com/auth/calendar.events offline_access",
   });
-  const started = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: calendar });
+  // The calendar's card is a person's own (ADR 0016, 2026-12-07).
+  const started = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: calendar, personal: true });
   if (started.status !== "oauth") throw new Error(`expected oauth, got ${JSON.stringify(started)}`);
   const url = new URL(started.authorizeUrl);
   expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
   expect(url.searchParams.get("access_type")).toBe("offline");
   expect(url.searchParams.get("prompt")).toBe("consent");
-  // The admin's scopes go as typed: Google ignores offline_access and doesn't refuse it.
-  expect(url.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/calendar.events offline_access");
+  // The card's own scopes, not the app's list: Google ignores offline_access and doesn't refuse it.
+  expect(url.searchParams.get("scope")).toBe(
+    [
+      "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+      "https://www.googleapis.com/auth/calendar.events.readonly",
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.events.freebusy",
+      "offline_access",
+    ].join(" "),
+  );
   offline = url.searchParams.get("access_type") === "offline";
   const { connection } = await completeOAuth(
     deps,

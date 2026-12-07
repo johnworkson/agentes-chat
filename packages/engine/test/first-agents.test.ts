@@ -166,7 +166,8 @@ describe("saving what the AI proposed", () => {
     // Each app once, under the catalog's own name and mark; one it doesn't know keeps the AI's name and no mark.
     expect(saved.options[0]?.apps).toEqual([
       { key: "stripe", label: "Stripe" },
-      { key: "google-sheets", label: "Google Sheets" },
+      // TBC fork: the Planilhas Google card (ADR 0016, 2026-12-07), with Google Sheets' mark.
+      { key: "google-sheets", label: "Planilhas Google" },
       { key: "gmail", label: "Gmail" },
       { key: null, label: "Foo CRM" },
     ]);
@@ -200,7 +201,8 @@ describe("saving what the AI proposed", () => {
   });
 
   test("the apps an AI names, by the catalog's names, its aliases or a brand", () => {
-    expect(firstAgentApp("Planilhas Google")).toEqual({ key: "google-sheets", label: "Google Sheets" });
+    // TBC fork: the Planilhas Google card (ADR 0016, 2026-12-07), with Google Sheets' mark.
+    expect(firstAgentApp("Planilhas Google")).toEqual({ key: "google-sheets", label: "Planilhas Google" });
     expect(firstAgentApp("gdrive")).toEqual({ key: "drive", label: "Google Drive" });
     expect(firstAgentApp("Twitter")).toEqual({ key: "x", label: "X" });
     expect(firstAgentApp("Hotmail")).toEqual({ key: "outlook", label: "Outlook" });

@@ -978,6 +978,13 @@ export async function connectCustomServer(
     : null;
   // Reconectar asks at the account's own address, however it was typed again: what it keeps goes nowhere else.
   const serverUrl = target?.serverUrl ?? url.toString();
+  // A person's mailbox or calendar is never the team's: refused here whatever the apps offer (ADR 0016, 2026-12-07).
+  if (!personal && presetForServer(serverUrl)?.personalOnly) {
+    throw new ValidationError(
+      "This service connects only as your own: choose Personal (Pessoal), not Team",
+      "connector.personal_only",
+    );
+  }
   const label = input.label?.trim() || presetForServer(serverUrl)?.label || url.hostname;
   const apiKey = input.apiKey?.trim();
   // The account's own secret is opened only to carry its headers over; a list in the request replaces them unread.
@@ -1081,8 +1088,10 @@ export async function beginMcpOAuth(
   // this computer's own browser may not reach `PUBLIC_URL`; else `PUBLIC_URL`'s, as everywhere else.
   const loopback = deps.atLoopback && deps.loopbackUrl ? oauthRedirectUri(deps.loopbackUrl) : null;
   const redirectUri = loopback && client.redirectUris?.includes(loopback) ? loopback : oauthRedirectUri(deps.publicUrl);
-  // An admin's own app asks for the scopes they typed, when they typed any.
-  const scope = (client.providedByPerson && client.scope) || asked;
+  // A preset's own scopes first: one app serves every server of its issuer (Google's), each asking for its own.
+  // Else an admin's own app asks for the scopes they typed, when they typed any.
+  const presetScopes = presetForServer(input.serverUrl)?.scopes;
+  const scope = presetScopes ? oauthScope(meta, [...presetScopes]) : (client.providedByPerson && client.scope) || asked;
   const state = randomToken(32);
   const verifier = randomToken(48);
   const challenge = createHash("sha256").update(verifier).digest("base64url");

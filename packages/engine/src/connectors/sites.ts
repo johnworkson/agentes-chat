@@ -20,6 +20,11 @@ export const CONNECTOR_NAMES: Record<string, readonly string[]> = {
   "microsoft-teams": ["Teams"],
   youtube: ["YouTube Studio"],
   whatsapp: ["WhatsApp Business"],
+  // TBC fork (ADR 0016, 2026-12-07): the words people use find the TBC's cards, not the Composio ones turned off here.
+  "gmail-tbc": ["Gmail"],
+  "tbc-google-agenda": ["Agenda", "Calendar", "Google Agenda", "Google Calendar", "Calendario"],
+  "tbc-google-drive": ["Drive", "Google Drive"],
+  "tbc-google-sheets": ["Planilha", "Planilhas", "Sheets", "Google Sheets", "Spreadsheet"],
 };
 
 export const CONNECTOR_SITES: Record<string, readonly string[]> = {

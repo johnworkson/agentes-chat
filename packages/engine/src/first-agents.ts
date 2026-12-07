@@ -8,7 +8,7 @@ import { recordAudit } from "./audit";
 import { CHANNEL_NAME_PATTERN } from "./channels";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { CONNECTOR_BRANDS, connectorListing, type ServerCatalog } from "./connectors/listing";
-import { MCP_PRESETS } from "./connectors/presets";
+import { MCP_PRESETS, mcpPreset } from "./connectors/presets";
 import type { ContextDeps } from "./context/summaries";
 import { openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
@@ -244,6 +244,9 @@ const catalogApps = () => [
 /** A catalog id's mark: its brand (`cloudflare-bindings` is Cloudflare's), a mailbox's provider, or none. */
 const markOf = (id: string) => {
   if (CONNECTOR_BRANDS[id] || MAIL_APPS.some((m) => m.key === id)) return id;
+  // A one-click server's own icon ("Planilhas Google" draws Google Sheets').
+  const icon = mcpPreset(id)?.icon ?? "";
+  if (CONNECTOR_BRANDS[icon]) return icon;
   const brand = id.split("-")[0] ?? "";
   return CONNECTOR_BRANDS[brand] ? brand : null;
 };

@@ -2822,6 +2822,8 @@ export interface ConnectorDef {
   address?: "optional" | "required";
   /** Connects through Composio (ADR 0107): its page signs in. Unavailable on a server without Composio. */
   via?: "composio";
+  /** Connects only as a person's own: "Para quem" offers no "Equipe" (the server refuses the team's). */
+  personalOnly?: boolean;
   /** Where it connects, by the way this server picked (a `remote_mcp` entry's address). */
   serverUrl: string;
   /** Brand icon served by this app, null for a monogram: one color (`/connectors/github.svg`) or its maker's colors (`/brands/paypal.svg`). */

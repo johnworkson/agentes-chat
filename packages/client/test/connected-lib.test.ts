@@ -7,9 +7,11 @@ import {
   appConnector,
   connectedItems,
   fromConnection,
+  fromServer,
   isMcpItem,
   itemName,
   outcomeText,
+  personalOnly,
   reconnectAddsText,
 } from "../src/lib/connected";
 
@@ -217,5 +219,24 @@ describe("what Reconectar adds", () => {
       'connectors.reconnectAdds {"name":"GitHub","what":"usar o GitHub Projects"}',
     );
     expect(reconnectAddsText(words, fromConnection(connection("GitHub", null), [GITHUB]))).toBeNull();
+  });
+});
+
+describe("the TBC's cards (ADR 0016, 2026-12-07)", () => {
+  const AGENDA = {
+    ...remote("tbc-google-agenda", "Agenda Google", "https://calendarmcp.googleapis.com/mcp/v1self"),
+    personalOnly: true,
+  };
+  test("a calendar connected by its address before the card is the card's account", () => {
+    const item = fromServer(
+      server("calendarmcp.googleapis.com", null, "https://calendarmcp.googleapis.com/mcp/v1self/"),
+      [STRIPE, AGENDA],
+    );
+    expect(item.def?.id).toBe("tbc-google-agenda");
+  });
+  test("a card marked personalOnly offers no team", () => {
+    expect(personalOnly(AGENDA)).toBe(true);
+    expect(personalOnly(STRIPE)).toBe(false);
+    expect(personalOnly(null)).toBe(false);
   });
 });

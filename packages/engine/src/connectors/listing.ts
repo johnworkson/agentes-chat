@@ -26,6 +26,7 @@ export const CONNECTOR_BRANDS: Record<string, { file: string; color: string | nu
   "google-docs": { file: "googledocs", color: "#4285F4" },
   "google-sheets": { file: "googlesheets", color: "#34A853" },
   "google-calendar": { file: "googlecalendar", color: "#4285F4" },
+  gmail: { file: "gmail", color: "#EA4335" },
   onedrive: { file: "onedrive", color: null, own: true },
   slack: { file: "slack", color: null, own: true },
   "microsoft-teams": { file: "microsoftteams", color: null, own: true },
@@ -131,6 +132,8 @@ export interface ConnectorListingEntry {
   address?: "optional" | "required";
   /** Connects through Composio (its page, its OAuth app): available only with `COMPOSIO_API_KEY` (ADR 0107). */
   via?: "composio";
+  /** Connects only as a person's own (a preset's `personalOnly`): the apps offer no "Equipe". */
+  personalOnly?: true;
   /** Where it connects, by the way this server picked (a `remote_mcp` entry's address). */
   serverUrl: string;
   /** Served by the web app: `/connectors/{file}.svg` (one color) or `/brands/{file}.svg` (its own colors); null for a monogram. */
@@ -235,6 +238,7 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
       auth: way.via === "composio" || (p.cloudOAuthOnly && server.cloud) ? ["oauth"] : ["oauth", "api_key"],
       oauthConfigured: true,
       ...way,
+      ...(p.personalOnly ? { personalOnly: true as const } : {}),
       ...brand(p.icon),
       scopes: [],
       tools: [],

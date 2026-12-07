@@ -119,6 +119,11 @@ function capabilities(t: TFunction, exists: (key: string) => boolean, id: string
  * The store features the first six not connected yet and ready on this server; the rest stand in for those that aren't.
  */
 const SUGGESTED = [
+  // TBC fork: the TBC's own cards first (ADR 0016, 2026-12-07).
+  "gmail-tbc",
+  "tbc-google-agenda",
+  "tbc-google-drive",
+  "tbc-google-sheets",
   "instagram",
   "sentry",
   "notion",

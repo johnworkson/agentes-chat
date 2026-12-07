@@ -148,6 +148,10 @@ const CatalogEntry = z
       description:
         "Connects through Composio (ADR 0107): its page signs in. Unavailable when this server has no `COMPOSIO_API_KEY`.",
     }),
+    personalOnly: z.literal(true).optional().openapi({
+      description:
+        "Connects only as a person's own (`personal`): the team's is a 400 `connector.personal_only` (ADR 0016, 2026-12-07).",
+    }),
     serverUrl: z.string().openapi({
       description:
         "Where it connects, by the way this server picked: a `remote_mcp` entry's address goes to `POST …/connectors/custom`.",

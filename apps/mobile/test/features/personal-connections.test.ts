@@ -171,7 +171,8 @@ describe("Connecting on the phone: Para quem and the closing line", () => {
     const sheet = src("features/connectors/ConnectSheet.tsx");
     expect(sheet).toContain("const mine = theirs ? { personal: true } : {};");
     expect(sheet.match(/\.\.\.mine/g)?.length).toBe(4);
-    expect(sheet).toContain("const forWhom = !item && !teamOnly && members > 1;");
+    // TBC fork: a card that connects only as one's own offers no team (ADR 0016, 2026-12-07).
+    expect(sheet).toContain("const forWhom = !item && !teamOnly && !ownOnly && members > 1;");
     expect(sheet).toContain("disabled: !admin },");
     expect(sheet).toContain('t("connectors.personal.teamLocked")');
     // A git host of one's own closes with what it does: the work of their code sessions goes out in their name.

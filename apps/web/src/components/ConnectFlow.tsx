@@ -44,6 +44,7 @@ import {
   orgAccessChange,
   outcomeText,
   personalAllowed,
+  personalOnly,
 } from "@agenteschat/client/lib/connected";
 import {
   humanize,
@@ -357,8 +358,14 @@ function ConnectStep({
     !(canHeaders && connectsWithoutKey(headers, savedHeaders) && apiKey.trim() === "");
   const serverUrl = fixed ?? (def?.kind === "remote_mcp" ? def.serverUrl : url.trim());
   const teamOnly = !personalAllowed(def?.id ?? item?.def?.id);
-  const personal = mode ? Boolean(item?.ownerUserId) : !teamOnly && (scope === "personal" || !admin);
-  const forWhom = !mode && !teamOnly && members > 1;
+  // A person's own sign-in only (a Google account): no "Equipe" to pick, and the server refuses one. Another account
+  // of a team row made before is a person's own too; only Reconectar keeps the row's owner.
+  const ownOnly = personalOnly(def ?? listed);
+  const personal =
+    mode === "reconnect"
+      ? Boolean(item?.ownerUserId)
+      : ownOnly || (mode ? Boolean(item?.ownerUserId) : !teamOnly && (scope === "personal" || !admin));
+  const forWhom = !mode && !teamOnly && !ownOnly && members > 1;
   const mine = personal ? { personal: true } : {};
   // The accounts this one joins or replaces: the person's own for a personal one, else the team's.
   const sameOwner = (owner: string | null | undefined) => (personal ? owner === me.user.id : !owner);

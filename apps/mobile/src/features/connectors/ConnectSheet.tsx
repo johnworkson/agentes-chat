@@ -27,6 +27,7 @@ import {
   orgAccessChange,
   outcomeText,
   personalAllowed,
+  personalOnly,
 } from "@agenteschat/client/lib/connected";
 import { isServerUrl, KEY_GUIDES, type KeyGuideId, keyGuideOf, sameServer } from "@agenteschat/client/lib/custom-tools";
 import { knownErrorText, oauthReturnText } from "@agenteschat/client/lib/errors";
@@ -738,8 +739,14 @@ function ConnectStep({
   const admin = can(org, "manage_connectors");
   const members = useMembers(orgId).data?.length ?? 0;
   const teamOnly = !personalAllowed(def?.id ?? item?.def?.id);
-  const theirs = item ? Boolean(item.ownerUserId) : !teamOnly && (personal || !admin);
-  const forWhom = !item && !teamOnly && members > 1;
+  // A person's own sign-in only (a Google account): no "Equipe" to pick, and the server refuses one. Another account
+  // of a team row made before is a person's own too; only Reconectar keeps the row's owner.
+  const ownOnly = personalOnly(def);
+  const theirs =
+    item && reconnect
+      ? Boolean(item.ownerUserId)
+      : ownOnly || (item ? Boolean(item.ownerUserId) : !teamOnly && (personal || !admin));
+  const forWhom = !item && !teamOnly && !ownOnly && members > 1;
   const mine = theirs ? { personal: true } : {};
   const fixed = item?.server?.serverUrl;
   const byAddress = fixed !== undefined || def === null || def.kind === "remote_mcp";

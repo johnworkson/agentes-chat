@@ -69,6 +69,13 @@ export interface McpPreset {
   account?: { tool: string; list?: string; id: readonly string[]; name: string; args?: Record<string, unknown> };
   /** The service through Composio (ADR 0107): the way it connects when no server of its own does. */
   composio?: ComposioWay;
+  /**
+   * What its sign-in asks for, whatever the workspace's own app for its authorization server says: one app serves
+   * every server of an issuer (Google's), and each server asks only for its own scopes (ADR 0016, 2026-12-07).
+   */
+  scopes?: readonly string[];
+  /** Connects only as a person's own: its sign-in is a person's mailbox or calendar, never the team's. */
+  personalOnly?: true;
 }
 
 /** A service through Composio (ADR 0107 §3). */
@@ -1405,6 +1412,55 @@ export const MCP_PRESETS: readonly McpPreset[] = [
         "WHATSAPP_SEND_LOCATION",
       ],
     },
+  },
+  // TBC fork (ADR 0016, 2026-12-07): Google's own MCP servers, signed in with the workspace's own Google app, and our Gmail gateway.
+  // Each is a person's own. Labels differ from the Composio cards ("Google Calendar"…) and from the Gmail mailbox,
+  // since `connectorStates` takes a service by its label.
+  {
+    id: "tbc-google-agenda",
+    category: "product",
+    label: "Agenda Google",
+    description: "Sua agenda no Google: eventos, calendários e horários livres.",
+    icon: "google-calendar",
+    serverUrl: "https://calendarmcp.googleapis.com/mcp/v1self",
+    scopes: [
+      "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+      "https://www.googleapis.com/auth/calendar.events.readonly",
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.events.freebusy",
+      "offline_access",
+    ],
+    personalOnly: true,
+  },
+  {
+    id: "tbc-google-drive",
+    category: "docs",
+    label: "Drive Google",
+    description: "Seu Google Drive: os arquivos que os agentes criam ou que você abre com eles.",
+    icon: "drive",
+    serverUrl: "https://drivemcp.googleapis.com/mcp/v1self",
+    scopes: ["https://www.googleapis.com/auth/drive.file", "offline_access"],
+    personalOnly: true,
+  },
+  {
+    id: "tbc-google-sheets",
+    category: "docs",
+    label: "Planilhas Google",
+    description: "Suas planilhas no Google: ler e atualizar valores.",
+    icon: "google-sheets",
+    serverUrl: "https://sheetsmcp.googleapis.com/mcp/v1self",
+    scopes: ["https://www.googleapis.com/auth/spreadsheets", "offline_access"],
+    personalOnly: true,
+  },
+  {
+    // Signs in at the gateway's own authorization server (it holds the Google tokens): no scopes of ours.
+    id: "gmail-tbc",
+    category: "support",
+    label: "Gmail (TBC)",
+    description: "Gmail da TBC: só o marcador agentes; cada envio passa por aprovação.",
+    icon: "gmail",
+    serverUrl: "https://mcp-gateway.tbc.internal/mcp",
+    personalOnly: true,
   },
 ];
 
