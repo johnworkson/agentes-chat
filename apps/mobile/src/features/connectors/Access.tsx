@@ -128,7 +128,17 @@ function AgentLevelRow({
   };
   const open = () =>
     void pickLevel(t, agent?.name ?? "", current).then((level) => {
-      if (level) choose(level);
+      if (!level) return;
+      // A level replaces a tool-by-tool list as soon as it saves: who set it one by one says so first.
+      if (current === "custom")
+        confirmAction({
+          title: t("mobile.connectors.replaceCustomTitle"),
+          text: t("mobile.connectors.replaceCustomText"),
+          action: t("mobile.connectors.replaceCustom"),
+          cancel: t("common.cancel"),
+          onConfirm: () => choose(level),
+        });
+      else choose(level);
     });
   return (
     <GroupedRow

@@ -5617,6 +5617,15 @@
   "connectors.levelFailed": {
     "value": "Couldn't change {{name}}'s access. Try again."
   },
+  "connectors.replaceCustomTitle": {
+    "value": "Replace the custom list?"
+  },
+  "connectors.replaceCustomText": {
+    "value": "This agent uses only some of this connector's tools. Choosing a level swaps that list for the whole level."
+  },
+  "connectors.replaceCustom": {
+    "value": "Replace"
+  },
   "connectors.everyoneFailed": {
     "value": "Couldn't change everyone's access. Try again."
   },

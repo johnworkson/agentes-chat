@@ -4752,7 +4752,10 @@
       "aiHub.pickRoles",
       "aiHub.choice.api",
       "aiHub.audience.rolesCount",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "fr": [
       "dashboards.example.stats3",
@@ -4850,7 +4853,10 @@
       "chats.view.sections",
       "sections.title",
       "settings.machine.agents",
-      "settings.machine.version"
+      "settings.machine.version",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "de": [
       "dashboards.example.status1",
@@ -4936,7 +4942,10 @@
       "aiHub.choice.api",
       "voice.nowPlayingFile",
       "taskManager.routine",
-      "settings.machine.version"
+      "settings.machine.version",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "it": [
       "dashboards.example.rank3",
@@ -4999,7 +5008,10 @@
       "aiHub.choice.account",
       "aiHub.choice.api",
       "voice.nowPlayingFile",
-      "taskManager.routine"
+      "taskManager.routine",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "nl": [
       "dashboards.example.rank1",
@@ -5102,7 +5114,10 @@
       "taskManager.sections.later",
       "taskManager.routine",
       "voice.nowPlayingFile",
-      "settings.machine.agents"
+      "settings.machine.agents",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "ja": [
       "devices.os.android",
@@ -5120,7 +5135,10 @@
       "vault.field.websitePlaceholder",
       "aiHub.orderGroup",
       "aiHub.choice.api",
-      "aiHub.missionAi"
+      "aiHub.missionAi",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "ko": [
       "devices.os.android",
@@ -5135,7 +5153,10 @@
       "vault.field.websitePlaceholder",
       "aiHub.orderGroup",
       "aiHub.choice.api",
-      "aiHub.missionAi"
+      "aiHub.missionAi",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "zh-Hans": [
       "devices.os.android",
@@ -5152,7 +5173,10 @@
       "vault.field.websitePlaceholder",
       "aiHub.orderGroup",
       "aiHub.choice.api",
-      "aiHub.missionAi"
+      "aiHub.missionAi",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "id": [
       "dashboards.example.rank4",
@@ -5194,7 +5218,10 @@
       "aiHub.choice.model",
       "aiHub.choice.api",
       "aiHub.missionAi",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "tr": [
       "devices.os.android",
@@ -5216,7 +5243,10 @@
       "coding.commit",
       "aiHub.orderGroup",
       "aiHub.choice.model",
-      "aiHub.choice.api"
+      "aiHub.choice.api",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "pl": [
       "devices.status.offline",
@@ -5255,7 +5285,10 @@
       "aiHub.choice.model",
       "aiHub.choice.api",
       "aiHub.missionAi",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ],
     "ru": [
       "devices.os.android",
@@ -5269,7 +5302,10 @@
       "vault.field.keyNamePlaceholder",
       "vault.field.websitePlaceholder",
       "aiHub.orderGroup",
-      "aiHub.choice.api"
+      "aiHub.choice.api",
+      "connectors.replaceCustomTitle",
+      "connectors.replaceCustomText",
+      "connectors.replaceCustom"
     ]
   },
   "desktop": {

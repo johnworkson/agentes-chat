@@ -2361,6 +2361,10 @@ export const featureKeysPtBR = {
     connectedTitle: "{{name}} conectado",
     connectedDone: "Serviço conectado.",
     levelFailed: "Não deu para mudar o acesso de {{name}}. Tente de novo.",
+    replaceCustomTitle: "Substituir a lista personalizada?",
+    replaceCustomText:
+      "Este agente usa só algumas ferramentas deste conector. Escolher um nível troca essa lista pelo nível inteiro.",
+    replaceCustom: "Substituir",
     everyoneFailed: "Não deu para mudar o acesso de todos. Tente de novo.",
     disconnectFailed: "Não deu para desconectar o {{name}}. Tente de novo.",
     needsReconnect: "A conta do {{name}} parou de funcionar. Os agentes não usam até alguém reconectar.",

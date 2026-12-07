@@ -2511,6 +2511,11 @@ export const featureKeysEn = {
     connectedTitle: "{{name}} connected",
     connectedDone: "Service connected.",
     levelFailed: "Couldn't change {{name}}'s access. Try again.",
+    /** Before a level replaces an agent's tool-by-tool list on a connector: the system's confirmation. */
+    replaceCustomTitle: "Replace the custom list?",
+    replaceCustomText:
+      "This agent uses only some of this connector's tools. Choosing a level swaps that list for the whole level.",
+    replaceCustom: "Replace",
     everyoneFailed: "Couldn't change everyone's access. Try again.",
     disconnectFailed: "Couldn't disconnect {{name}}. Try again.",
     needsReconnect: "The {{name}} account stopped working. Agents can't use it until someone reconnects it.",
