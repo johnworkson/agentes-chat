@@ -150,7 +150,7 @@ const CatalogEntry = z
     }),
     personalOnly: z.literal(true).optional().openapi({
       description:
-        "Connects only as a person's own (`personal`): the team's is a 400 `connector.personal_only` (ADR 0016, 2026-12-07).",
+        "Signs in only as a person's own (`personal`): the team's connects with a key alone, a team sign-in is a 400 `connector.personal_only` (ADR 0016, 2026-12-07).",
     }),
     serverUrl: z.string().openapi({
       description:

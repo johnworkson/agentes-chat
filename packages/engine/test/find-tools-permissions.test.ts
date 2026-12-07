@@ -323,8 +323,9 @@ test("a search for an app the workspace hasn't connected says it exists and how 
   const drive = await findTools(ctx, "google drive");
   // The workspace's own Drive matches the word: Google Drive still closes the answer.
   expect(drive).toContain("- list_artifacts");
+  // TBC fork: the TBC's Drive card answers to "Google Drive" too, and connects here (ADR 0016, 2026-12-07).
   expect(drive).toEndWith(
-    `\n\n${TO_GET}\n- Google Drive: Google Drive files and folders: search, read, create, upload and share. Not available on this installation: whoever runs the installation has to turn it on first.`,
+    `\n\n${TO_GET}\n- Google Drive: Google Drive files and folders: search, read, create, upload and share. Not available on this installation: whoever runs the installation has to turn it on first.\n- Drive Google: Seu Google Drive: os arquivos que os agentes criam ou que você abre com eles. Not connected in this workspace: an admin connects it in Settings › Connectors and MCPs › Browse connectors › Drive Google (in Portuguese, Configurações › Conectores e MCPs › Ver conectores › Drive Google).`,
   );
   expect(await findTools(ctx, "set up github")).toContain(
     "- GitHub: Repositories, pull requests, issues and Actions. Not connected in this workspace: an admin connects it in Settings › Connectors and MCPs › Browse connectors › GitHub",
@@ -391,8 +392,13 @@ test("an app this installation can't connect says whoever runs it turns it on; o
   f = await setup({ issueTools: true, catalog: { oauthApps: {}, mail: imapOnly() } });
   const ctx = await nothingLoaded();
   // Nothing matches: the groups to search again still come first.
+  // TBC fork: "Gmail" is the TBC's gateway card, which connects here (ADR 0016, 2026-12-07); the Composio mailbox is
+  // "Gmail (Composio)".
   expect(await findTools(ctx, "gmail")).toBe(
-    `No other tool matches "gmail". Try other words (Issues).\n\n${TO_GET}\n- Gmail: Read, organize and answer Gmail email. Not available on this installation: whoever runs the installation has to turn it on first.`,
+    `No other tool matches "gmail". Try other words (Issues).\n\n${TO_GET}\n- Gmail: Gmail da TBC: só o marcador agentes; cada envio passa por aprovação. Not connected in this workspace: an admin connects it in Settings › Connectors and MCPs › Browse connectors › Gmail (in Portuguese, Configurações › Conectores e MCPs › Ver conectores › Gmail).`,
+  );
+  expect(await findTools(ctx, "gmail composio")).toContain(
+    "\n- Gmail (Composio): Read, organize and answer Gmail email. Not available on this installation: whoever runs the installation has to turn it on first.",
   );
   expect(await findTools(ctx, "icloud")).toEndWith(
     "\n- iCloud: iCloud email, custom domains included. Not connected in this workspace: an admin connects it in Settings › Connectors and MCPs › Browse connectors › iCloud (in Portuguese, Configurações › Conectores e MCPs › Ver conectores › iCloud).",

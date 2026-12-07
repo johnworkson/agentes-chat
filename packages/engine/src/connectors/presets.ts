@@ -74,7 +74,10 @@ export interface McpPreset {
    * every server of an issuer (Google's), and each server asks only for its own scopes (ADR 0016, 2026-12-07).
    */
   scopes?: readonly string[];
-  /** Connects only as a person's own: its sign-in is a person's mailbox or calendar, never the team's. */
+  /**
+   * Signs in only as a person's own: its sign-in is a person's mailbox or calendar, never the team's. The team's
+   * connects with a key alone (a gateway's shared connection, which says who is behind each call).
+   */
   personalOnly?: true;
 }
 
@@ -1414,8 +1417,8 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     },
   },
   // TBC fork (ADR 0016, 2026-12-07): Google's own MCP servers, signed in with the workspace's own Google app, and our Gmail gateway.
-  // Each is a person's own. Labels differ from the Composio cards ("Google Calendar"…) and from the Gmail mailbox,
-  // since `connectorStates` takes a service by its label.
+  // Each signs in as a person's own. Labels differ from the Composio cards ("Google Calendar"…), since
+  // `connectorStates` takes a service by its label; the Composio mailbox is "Gmail (Composio)" there for that.
   {
     id: "tbc-google-agenda",
     category: "product",
@@ -1456,7 +1459,7 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     // Signs in at the gateway's own authorization server (it holds the Google tokens): no scopes of ours.
     id: "gmail-tbc",
     category: "support",
-    label: "Gmail (TBC)",
+    label: "Gmail",
     description: "Gmail da TBC: só o marcador agentes; cada envio passa por aprovação.",
     icon: "gmail",
     serverUrl: "https://mcp-gateway.tbc.internal/mcp",

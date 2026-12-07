@@ -301,7 +301,8 @@ function ConnectStep({
   const toast = useToast();
   const admin = can(org, "manage_connectors");
   const members = useDirectory(org.id).members.length;
-  const [scope, setScope] = useState<OwnerTab>((startPersonal ?? !admin) ? "personal" : "team");
+  // A card that signs in only as one's own starts on Pessoal: the team's takes a key alone.
+  const [scope, setScope] = useState<OwnerTab>((startPersonal ?? (!admin || personalOnly(def))) ? "personal" : "team");
   const catalog = useCatalog();
   // The lists Conectores reads (others' rows for who manages connectors): already in hand, and `sameOwner` skips them.
   const connections = useConnections(org.id, true, { others: admin });
@@ -336,7 +337,6 @@ function ConnectStep({
   const byAddress = fixed !== null || def === null || def.kind === "remote_mcp";
   const askUrl = fixed === null && def === null;
   const viaComposio = item ? item.viaComposio : def?.via === "composio";
-  const canOAuth = byAddress || Boolean(def?.oauthConfigured && def.auth.includes("oauth"));
   // A one-click server the catalog lists without a key (Intercom on the Cloud) offers none, unless it answers that it
   // needs one; a service through Composio signs in there.
   // An account by address follows its catalog entry's rule too, so Reconectar doesn't bring the key back.
@@ -344,10 +344,18 @@ function ConnectStep({
     fixed === null
       ? def
       : (catalog.data?.connectors.find((c) => c.kind === "remote_mcp" && sameServer(c.serverUrl, fixed)) ?? null);
+  const teamOnly = !personalAllowed(def?.id ?? item?.def?.id);
+  const personal = mode ? Boolean(item?.ownerUserId) : !teamOnly && (scope === "personal" || !admin);
+  const forWhom = !mode && !teamOnly && members > 1;
+  // A card whose sign-in is a person's own (a Google account) signs in only for Pessoal: the team's connects with a
+  // key (the gateway's shared connection), as the server allows.
+  const ownSignIn = personalOnly(def ?? listed);
+  const canOAuth =
+    (byAddress || Boolean(def?.oauthConfigured && def.auth.includes("oauth"))) && !(ownSignIn && !personal);
   const canKey = !viaComposio && (listed === null || listed.auth.includes("api_key") || needsKey !== null);
   const canHeaders = byAddress && !viaComposio && (listed === null || savedHeaders.length > 0);
   // The workspace's own OAuth app, for a server that lets in only apps it approved: who manages connectors sets it.
-  const ownOffered = admin && byAddress && !viaComposio;
+  const ownOffered = admin && byAddress && !viaComposio && canOAuth;
   const headers = canHeaders ? headersToSend(headerRows, dropSaved) : undefined;
   const sendsHeaders = canHeaders && (headers ? headers.length > 0 : savedHeaders.length > 0);
   // Headers alone connect, and an account's saved ones are removed with no key: with none typed, the key's button
@@ -357,15 +365,6 @@ function ConnectStep({
     (keyOpen || !canOAuth) &&
     !(canHeaders && connectsWithoutKey(headers, savedHeaders) && apiKey.trim() === "");
   const serverUrl = fixed ?? (def?.kind === "remote_mcp" ? def.serverUrl : url.trim());
-  const teamOnly = !personalAllowed(def?.id ?? item?.def?.id);
-  // A person's own sign-in only (a Google account): no "Equipe" to pick, and the server refuses one. Another account
-  // of a team row made before is a person's own too; only Reconectar keeps the row's owner.
-  const ownOnly = personalOnly(def ?? listed);
-  const personal =
-    mode === "reconnect"
-      ? Boolean(item?.ownerUserId)
-      : ownOnly || (mode ? Boolean(item?.ownerUserId) : !teamOnly && (scope === "personal" || !admin));
-  const forWhom = !mode && !teamOnly && !ownOnly && members > 1;
   const mine = personal ? { personal: true } : {};
   // The accounts this one joins or replaces: the person's own for a personal one, else the team's.
   const sameOwner = (owner: string | null | undefined) => (personal ? owner === me.user.id : !owner);

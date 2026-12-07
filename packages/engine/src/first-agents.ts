@@ -223,10 +223,12 @@ const MAIL_APPS = [
 
 /** Names AIs give apps besides the catalog's own label, by the catalog's id. */
 const APP_ALIASES: Record<string, string[]> = {
-  drive: ["gdrive", "google drive"],
-  "google-sheets": ["sheets", "planilhas google", "google planilhas"],
+  drive: ["google drive"],
   "google-docs": ["docs", "documentos google"],
-  "google-calendar": ["gcal", "google agenda", "agenda google", "calendar"],
+  // TBC fork (ADR 0016, 2026-12-07): the words for Google's calendar, Drive and Sheets name the TBC's cards.
+  "tbc-google-agenda": ["gcal", "google agenda", "calendar", "agenda"],
+  "tbc-google-drive": ["gdrive"],
+  "tbc-google-sheets": ["sheets", "planilhas", "google planilhas"],
   "microsoft-teams": ["teams"],
   atlassian: ["jira", "confluence"],
   x: ["twitter"],

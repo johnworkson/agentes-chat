@@ -978,13 +978,6 @@ export async function connectCustomServer(
     : null;
   // Reconectar asks at the account's own address, however it was typed again: what it keeps goes nowhere else.
   const serverUrl = target?.serverUrl ?? url.toString();
-  // A person's mailbox or calendar is never the team's: refused here whatever the apps offer (ADR 0016, 2026-12-07).
-  if (!personal && presetForServer(serverUrl)?.personalOnly) {
-    throw new ValidationError(
-      "This service connects only as your own: choose Personal (Pessoal), not Team",
-      "connector.personal_only",
-    );
-  }
   const label = input.label?.trim() || presetForServer(serverUrl)?.label || url.hostname;
   const apiKey = input.apiKey?.trim();
   // The account's own secret is opened only to carry its headers over; a list in the request replaces them unread.
@@ -992,6 +985,14 @@ export async function connectCustomServer(
   const typed = input.headers ?? Object.entries(saved).map(([name, value]) => ({ name, value }));
   const checked = checkRequestHeaders(typed, Boolean(apiKey));
   const headers = Object.keys(checked).length > 0 ? checked : undefined;
+  // A sign-in there is a person's mailbox or calendar, never the team's: refused whatever the apps offer. The team's
+  // connects with a key or headers alone (a gateway's shared connection) (ADR 0016, 2026-12-07).
+  if (!personal && !apiKey && !headers && presetForServer(serverUrl)?.personalOnly) {
+    throw new ValidationError(
+      "This service signs in only as your own: choose Personal (Pessoal), or connect the team's with a key",
+      "connector.personal_only",
+    );
+  }
   const stored = async (authType: "api_key" | "none", secret: ConnectionSecret | null) => {
     const { connection, outcome } = await storeCustomConnection(deps, {
       orgId,

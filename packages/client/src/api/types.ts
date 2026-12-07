@@ -2822,7 +2822,7 @@ export interface ConnectorDef {
   address?: "optional" | "required";
   /** Connects through Composio (ADR 0107): its page signs in. Unavailable on a server without Composio. */
   via?: "composio";
-  /** Connects only as a person's own: "Para quem" offers no "Equipe" (the server refuses the team's). */
+  /** Signs in only as a person's own: the team's connects with a key alone (the server refuses a team sign-in). */
   personalOnly?: boolean;
   /** Where it connects, by the way this server picked (a `remote_mcp` entry's address). */
   serverUrl: string;

@@ -203,7 +203,11 @@ describe("saving what the AI proposed", () => {
   test("the apps an AI names, by the catalog's names, its aliases or a brand", () => {
     // TBC fork: the Planilhas Google card (ADR 0016, 2026-12-07), with Google Sheets' mark.
     expect(firstAgentApp("Planilhas Google")).toEqual({ key: "google-sheets", label: "Planilhas Google" });
-    expect(firstAgentApp("gdrive")).toEqual({ key: "drive", label: "Google Drive" });
+    // TBC fork: Google's calendar, Drive and Sheets are the TBC's cards (ADR 0016, 2026-12-07).
+    expect(firstAgentApp("gdrive")).toEqual({ key: "drive", label: "Drive Google" });
+    expect(firstAgentApp("calendar")).toEqual({ key: "google-calendar", label: "Agenda Google" });
+    expect(firstAgentApp("gcal")).toEqual({ key: "google-calendar", label: "Agenda Google" });
+    expect(firstAgentApp("Sheets")).toEqual({ key: "google-sheets", label: "Planilhas Google" });
     expect(firstAgentApp("Twitter")).toEqual({ key: "x", label: "X" });
     expect(firstAgentApp("Hotmail")).toEqual({ key: "outlook", label: "Outlook" });
     expect(firstAgentApp("  Meta ")).toEqual({ key: "meta", label: "Meta" });

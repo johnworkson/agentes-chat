@@ -739,8 +739,9 @@ function ConnectStep({
   const admin = can(org, "manage_connectors");
   const members = useMembers(orgId).data?.length ?? 0;
   const teamOnly = !personalAllowed(def?.id ?? item?.def?.id);
-  // A person's own sign-in only (a Google account): no "Equipe" to pick, and the server refuses one. Another account
-  // of a team row made before is a person's own too; only Reconectar keeps the row's owner.
+  // A card whose sign-in is a person's own (a Google account): a new one is Pessoal, with no "Equipe" to pick here.
+  // Another account of a team row made before is a person's own too; Reconectar keeps the row's owner, and the team's
+  // takes a key alone (the gateway's shared connection), as the server allows.
   const ownOnly = personalOnly(def);
   const theirs =
     item && reconnect
@@ -767,7 +768,10 @@ function ConnectStep({
   const savedHeaders = (reconnect && item?.server?.headerNames) || [];
   const canHeaders = byAddress && !viaComposio && (def === null || savedHeaders.length > 0);
   // An account with headers opens on them: they are typed with the key.
-  const [mode, setMode] = useState<"signIn" | "key">(how === "key" || savedHeaders.length > 0 ? "key" : "signIn");
+  const keyOnly = ownOnly && !theirs;
+  const [mode, setMode] = useState<"signIn" | "key">(
+    how === "key" || savedHeaders.length > 0 || keyOnly ? "key" : "signIn",
+  );
   const [headerRows, setHeaderRows] = useState<HeaderRow[]>(savedHeaders.length > 0 ? [] : [BLANK_HEADER]);
   const [dropSaved, setDropSaved] = useState(false);
   const [headersOpen, setHeadersOpen] = useState(savedHeaders.length > 0);
@@ -1139,7 +1143,7 @@ function ConnectStep({
         </>
       )}
       {/* The other way in, as words under the button, only where both exist (a server asked for a key). */}
-      {!viaComposio && (how === "either" || (byAddress && mode === "key")) ? (
+      {!viaComposio && !keyOnly && (how === "either" || (byAddress && mode === "key")) ? (
         <Button
           variant="text"
           size="sm"

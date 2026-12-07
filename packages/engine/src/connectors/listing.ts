@@ -132,7 +132,7 @@ export interface ConnectorListingEntry {
   address?: "optional" | "required";
   /** Connects through Composio (its page, its OAuth app): available only with `COMPOSIO_API_KEY` (ADR 0107). */
   via?: "composio";
-  /** Connects only as a person's own (a preset's `personalOnly`): the apps offer no "Equipe". */
+  /** Signs in only as a person's own (a preset's `personalOnly`): the team's takes a key alone. */
   personalOnly?: true;
   /** Where it connects, by the way this server picked (a `remote_mcp` entry's address). */
   serverUrl: string;
@@ -276,7 +276,8 @@ const MAILBOXES: {
   holds: (account: MailAccountRow) => boolean;
 }[] = [
   {
-    label: "Gmail",
+    // TBC fork: "Gmail" is the TBC's gateway card (presets.ts); `connectorStates` takes a service by its label.
+    label: "Gmail (Composio)",
     description: "Read, organize and answer Gmail email.",
     offered: (m) => m.composio,
     holds: (a) => a.provider === "gmail",

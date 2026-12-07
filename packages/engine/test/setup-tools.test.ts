@@ -244,7 +244,7 @@ describe("offer_connect_app", () => {
     expect(brand.content).toContain("Closest: Cloudflare (Workers), Cloudflare (logs).");
     const typo = await call(f, ctx, "offer_connect_app", { app: "Supabse", why: "x" });
     expect(typo.content).toContain("Closest: Supabase, Supabase (read-only).");
-    // TBC fork: "Gmail" is the Gmail (TBC) card (tbc-cards.test.ts); another mailbox still reads as one.
+    // TBC fork: "Gmail" is the TBC's Gmail card (tbc-cards.test.ts); another mailbox still reads as one.
     expect((await call(f, ctx, "offer_connect_app", { app: "Outlook MCP", why: "x" })).content).toContain(
       "Browse connectors › Email",
     );
@@ -286,7 +286,7 @@ test("offer_connect_app: a mailbox or a database says where it's connected; a se
     if (res.type !== "result") throw new Error(res.type);
     return res.output;
   };
-  // TBC fork: "Gmail" is the Gmail (TBC) card (tbc-cards.test.ts); another mailbox still reads as one.
+  // TBC fork: "Gmail" is the TBC's Gmail card (tbc-cards.test.ts); another mailbox still reads as one.
   const gmail = await run({ app: "Outlook", why: "x" });
   expect(gmail).toMatchObject({ isError: true });
   expect(gmail.content).toContain("Browse connectors › Email");

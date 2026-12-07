@@ -36,25 +36,25 @@ const G = "https://www.googleapis.com/auth/";
 const EXCHANGE = "https://oauth2.googleapis.com/token";
 
 describe("the TBC's cards in the catalog", () => {
-  test("four cards, at their servers, each a person's own; names no other card or mailbox has", () => {
+  test("four cards, at their servers, each signing in as a person's own; names no other card has", () => {
     expect(
       ["gmail-tbc", "tbc-google-agenda", "tbc-google-drive", "tbc-google-sheets"].map((id) => {
         const p = mcpPreset(id);
         return [id, p?.label, p?.serverUrl, p?.personalOnly, p?.composio];
       }),
     ).toEqual([
-      ["gmail-tbc", "Gmail (TBC)", GATEWAY, true, undefined],
+      ["gmail-tbc", "Gmail", GATEWAY, true, undefined],
       ["tbc-google-agenda", "Agenda Google", AGENDA, true, undefined],
       ["tbc-google-drive", "Drive Google", DRIVE, true, undefined],
       ["tbc-google-sheets", "Planilhas Google", SHEETS, true, undefined],
     ]);
-    // `connectorStates` takes a service by its label: "Gmail" alone would be the Composio mailbox's service.
+    // `connectorStates` takes a service by its label: none of the Composio cards' own.
     const labels = MCP_PRESETS.map((p) => p.label.toLowerCase());
     expect(new Set(labels).size).toBe(labels.length);
-    for (const taken of ["gmail", "google calendar", "google drive", "google sheets"]) {
+    for (const taken of ["google calendar", "google drive", "google sheets"]) {
       expect(MCP_PRESETS.filter((p) => p.label.toLowerCase() === taken && !p.composio)).toEqual([]);
     }
-    // Only these four connect as a person's own alone.
+    // Only these four sign in as a person's own alone.
     expect(MCP_PRESETS.filter((p) => p.personalOnly).map((p) => p.id)).toEqual([
       "tbc-google-agenda",
       "tbc-google-drive",
@@ -207,7 +207,7 @@ describe("signing in on a TBC card", () => {
     ]);
   });
 
-  test("the team's is refused on the server for Google and for the Gmail gateway, a key or not", async () => {
+  test("the team's sign-in is refused on the server for Google and the Gmail gateway; the team's key connects", async () => {
     const deps = await googleDeps();
     // As the TBC's server lets the hub reach the gateway (`OUTBOUND_ALLOW_HOSTS`).
     allowOutbound({ hosts: ["mcp-gateway.tbc.internal"] });
@@ -215,14 +215,21 @@ describe("signing in on a TBC card", () => {
       await expect(connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl })).rejects.toMatchObject({
         code: "connector.personal_only",
       });
-      await expect(
-        connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl, apiKey: "a-key-long-enough", personal: false }),
-      ).rejects.toMatchObject({ code: "connector.personal_only" });
     }
-    // Any other server by address still connects as the team's.
+    // The gateway's shared connection (the hub's key; each call says who is behind it) stays the team's: it connects,
+    // its Reconectar takes a new key, and only a sign-in in its place is refused.
+    const key = { serverUrl: GATEWAY, apiKey: "hub-key-for-tests", personal: false };
+    const team = await connectCustomServer(deps, f.owner.id, f.org.id, key);
+    if (team.status !== "connected") throw new Error(`expected connected, got ${JSON.stringify(team)}`);
+    expect(team.server).toMatchObject({ authType: "api_key" });
+    expect(team.server.ownerUserId ?? null).toBeNull();
+    const connectionId = team.server.id;
+    expect(
+      await connectCustomServer(deps, f.owner.id, f.org.id, { ...key, apiKey: `${key.apiKey}-2`, connectionId }),
+    ).toMatchObject({ status: "connected", outcome: "reconnected" });
     await expect(
-      connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: "https://mcp.example.com/mcp", apiKey: "x" }),
-    ).rejects.toMatchObject({ code: "connector.key_too_short" });
+      connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: GATEWAY, connectionId }),
+    ).rejects.toMatchObject({ code: "connector.personal_only" });
   });
 
   test("a calendar connected by its address before the cards is the card's, with no migration", async () => {
@@ -250,5 +257,9 @@ describe("signing in on a TBC card", () => {
       state: "not_given",
       connectionIds: [connection.id],
     });
+    // "Gmail" is the gateway's card, to connect; the Composio mailbox, off here, is a service of its own.
+    expect(states.find((s) => s.label === "Gmail")).toMatchObject({ state: "not_connected" });
+    expect(states.find((s) => s.label === "Gmail")?.names).toContain("gmail-tbc");
+    expect(states.find((s) => s.label === "Gmail (Composio)")).toMatchObject({ state: "unavailable" });
   });
 });

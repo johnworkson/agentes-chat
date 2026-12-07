@@ -250,7 +250,7 @@ export const isGitHostConnector = (id: string | undefined) => Boolean(id && GIT_
  */
 export const TEAM_ONLY_CONNECTORS: ReadonlySet<string> = new Set();
 
-/** A catalog entry that connects only as a person's own (a person's Google sign-in, ADR 0016 2026-12-07). */
+/** A catalog entry that signs in only as a person's own (a person's Google sign-in, ADR 0016 2026-12-07). */
 export const personalOnly = (def: Pick<ConnectorDef, "personalOnly"> | null | undefined) => def?.personalOnly === true;
 
 /** Whether "Para quem: Pessoal" is offered for a catalog entry (any server by address may be personal). */
