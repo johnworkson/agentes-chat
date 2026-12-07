@@ -14610,6 +14610,20 @@ export const en = {
       every: "Every server there",
       note: "A setting of their own, apart from Run code: they stay on with no shell, and each tool asks as the approvals say.",
     },
+    /** The custom level with how many of the connector's tools it has on: "Custom (3 of 12)". */
+    customCount: "Custom ({{on}} of {{total}})",
+    /** On a connector's row of an agent: opens the list of its tools to check one by one. */
+    chooseTools: "Choose tools",
+    chooseToolsOf: "Choose tools of {{name}}",
+    pickTitle: "{{name}} tools",
+    pickText: "Only the checked ones are allowed. A new tool stays off until someone allows it.",
+    pickAll: "Check all",
+    /** With a search: only what it found. */
+    pickAllFound: "Check every match",
+    pickTooMany: "That's more than {{max}} tools to save at once.",
+    overwriteTitle: "Replace the custom list?",
+    overwriteText: "The tools chosen one by one in {{names}} give way to the level you picked.",
+    overwrite: "Replace",
     noTools: "No tools yet.",
     toolsMore_one: "{{tools}} and {{count}} more",
     toolsMore_other: "{{tools}} and {{count}} more",

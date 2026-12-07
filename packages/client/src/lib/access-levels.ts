@@ -12,8 +12,9 @@ import type { AccessInput, AccessScope, AccessState, AccessTool, AgentAccess, Sc
  * - built-in area `read`: its `:read` scopes; `write`: every scope of the area.
  * Sensitive tools (merge, deploy, "Pede aprovação sempre") keep asking a
  * person at any level: approvals don't depend on grants.
- * Grants that don't match a level (one tool here, a denial there, from older
- * editors) show as `custom` until someone picks a level.
+ * Grants that don't match a level (one tool here, a denial there, the tools
+ * chosen one by one in "Escolher ferramentas") show as `custom` until someone
+ * picks a level.
  */
 export type Level = "none" | "read" | "write";
 export type LevelState = Level | "custom";
@@ -45,6 +46,11 @@ export interface AccessResource {
   whole: boolean;
   /** Not covered by "all tools" (running code). */
   notInAll: boolean;
+  /**
+   * Connectors: what it gives is only tools allowed one by one (`tool:{name}`), none through its scopes or the whole
+   * connection, so a tool it gets later stays off.
+   */
+  byTool?: boolean;
 }
 
 const on = (s: AccessState) => s === "granted" || s === "inherited";
@@ -98,6 +104,10 @@ function connectorResource(c: AgentAccess["connectors"][number]): AccessResource
   // "Ler" on a connector with no read tool (PostHog's one `exec`) would save nothing and read back as "Sem acesso":
   // it isn't offered. A server not reviewed yet (no tools) keeps every level.
   const readable = tools.length === 0 || tools.some((t) => readScopes.includes(t.scope));
+  // A tool allowed on its own is `granted` while its scope is off; one its scope gives has its scope on.
+  const scopeOn = new Set(c.scopes.filter((s) => on(s.state)).map((s) => s.scope));
+  const given = tools.filter((t) => on(t.state));
+  const byTool = !on(c.state) && given.length > 0 && given.every((t) => t.state === "granted" && !scopeOn.has(t.scope));
   return {
     id: `connector:${c.connectionId}`,
     kind: "connector",
@@ -113,6 +123,7 @@ function connectorResource(c: AgentAccess["connectors"][number]): AccessResource
     tools,
     whole: on(c.state),
     notInAll: false,
+    byTool,
   };
 }
 
@@ -177,6 +188,8 @@ export function levelOf(r: AccessResource): LevelState {
   if (tools.length === 0) return r.whole ? top : "none";
   const granted = tools.filter((t) => on(t.state));
   if (granted.length === 0) return "none";
+  // Only tools allowed one by one: neither "Ler" nor "Ler e escrever", as a tool added later wouldn't come.
+  if (r.byTool) return "custom";
   const reads = toolsAt(r, "read");
   const onlyReads = reads.length === tools.length;
   if (granted.length === tools.length) {
@@ -188,6 +201,11 @@ export function levelOf(r: AccessResource): LevelState {
     return "read";
   }
   return "custom";
+}
+
+/** "Personalizado (3 de 12)": how many of its tools it has on, of how many. */
+export function toolCount(r: Pick<AccessResource, "tools">): { on: number; total: number } {
+  return { on: r.tools.filter((t) => on(t.state)).length, total: r.tools.length };
 }
 
 /** Every resource's level, by id. */
@@ -302,6 +320,57 @@ export function inputWithLevels(access: AgentAccess, raw: ScopeGrant[], changes:
   }
   for (const r of changed) apply(input, r, changes[r.id] as Level);
   return input;
+}
+
+/**
+ * The PUT body that gives a connector exactly these tools, one by one (`tools.allow`): no `connector:*`, none of its
+ * scopes and no denial, so a tool it gets later stays off until someone allows it. Everything else is kept, as a
+ * level change keeps it ("Sem acesso" first, then the tools).
+ */
+export function inputWithTools(
+  access: AgentAccess,
+  raw: ScopeGrant[],
+  resourceId: string,
+  names: string[],
+): AccessInput {
+  const input = inputWithLevels(access, raw, { [resourceId]: "none" });
+  const r = resourcesOf(access).find((x) => x.id === resourceId);
+  if (r?.kind !== "connector") return input;
+  // Only its own tools, once each.
+  const own = new Set(r.tools.map((t) => t.name));
+  for (const name of new Set(names)) if (own.has(name)) input.tools.allow.push({ connectionId: r.connectionId, name });
+  return input;
+}
+
+/** The most rows of one kind a PUT of an agent's access takes (`PUT …/agents/{id}/access`). */
+export const ACCESS_ROWS_MAX = 500;
+
+/** A body the server would refuse for its size: too many scopes, allows or denials. */
+export const tooManyRows = (input: AccessInput) =>
+  input.scopes.length > ACCESS_ROWS_MAX ||
+  input.tools.allow.length > ACCESS_ROWS_MAX ||
+  input.tools.deny.length > ACCESS_ROWS_MAX;
+
+/** Reads the agent's grants fresh, gives one connector exactly these tools and saves (one PUT). */
+export async function saveTools(
+  api: Pick<ApiClient, "access" | "scopes">,
+  orgId: string,
+  agentId: string,
+  resourceId: string,
+  names: string[],
+): Promise<AgentAccess> {
+  const [access, raw] = await Promise.all([api.access.get(orgId, agentId), api.scopes.get(orgId, agentId)]);
+  const input = inputWithTools(access, raw, resourceId, names);
+  if (tooManyRows(input)) throw new TooManyToolsError();
+  return api.access.set(orgId, agentId, input);
+}
+
+/** The list is longer than one save takes. */
+export class TooManyToolsError extends Error {
+  constructor() {
+    super(`An agent's access takes at most ${ACCESS_ROWS_MAX} tools of one kind`);
+    this.name = "TooManyToolsError";
+  }
 }
 
 /** Reads the agent's grants fresh, sets the levels and saves (one PUT). */

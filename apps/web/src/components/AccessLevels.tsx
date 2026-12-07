@@ -10,6 +10,8 @@ import {
   nextLevel,
   resourcesOf,
   saveLevels,
+  saveTools,
+  toolCount,
   toolsAt,
 } from "@agenteschat/client/lib/access-levels";
 import { managesAgent } from "@agenteschat/client/lib/audience";
@@ -27,6 +29,8 @@ import {
   Chip,
   CountChip,
   cx,
+  Dialog,
+  DialogFooter,
   EmptyState,
   Icon,
   type IconName,
@@ -148,6 +152,61 @@ export function levelText(t: TFunction, r: AccessResource, level: LevelState, g:
     : names.join(" · ");
 }
 
+/** "Personalizado (3 de 12)": the custom level with how many of the resource's tools it has on. */
+export function customLabel(t: TFunction, r: Pick<AccessResource, "tools">) {
+  return t("access.customCount", toolCount(r));
+}
+
+/** Gives one connector exactly these tools for one agent (reads its grants fresh, one PUT), and refreshes the cache. */
+export function useSetTools() {
+  const api = useApi();
+  const { org } = useOrg();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, resourceId, names }: { agentId: string; resourceId: string; names: string[] }) =>
+      saveTools(api, org.id, agentId, resourceId, names),
+    onSuccess: (saved, { agentId }) => {
+      qc.setQueryData(keys.agentAccess(org.id, agentId), saved);
+      void qc.invalidateQueries({ queryKey: keys.scopes(org.id, agentId) });
+    },
+  });
+}
+
+/**
+ * Asks before a level replaces tools chosen one by one: `ask(names, run)` runs at once when no name is given, else
+ * after "Trocar". Render `dialog` once.
+ */
+export function useConfirmOverwrite() {
+  const { t } = useTranslation();
+  const [pending, setPending] = useState<{ names: string[]; run: () => void } | null>(null);
+  const ask = (names: string[], run: () => void) => (names.length === 0 ? run() : setPending({ names, run }));
+  const close = () => setPending(null);
+  const dialog = (
+    <Dialog
+      open={pending !== null}
+      onOpenChange={(o) => !o && close()}
+      title={t("access.overwriteTitle")}
+      description={t("access.overwriteText", { names: pending?.names.join(", ") ?? "" })}
+      closeLabel={t("common.close")}
+      width={460}
+    >
+      <DialogFooter>
+        <Button onClick={close}>{t("common.cancel")}</Button>
+        <Button
+          variant="primary"
+          onClick={() => {
+            pending?.run();
+            close();
+          }}
+        >
+          {t("access.overwrite")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+  return { ask, dialog };
+}
+
 /** Saves levels for one agent (reads its grants fresh, one PUT) and refreshes the shared cache. */
 export function useSetLevels() {
   const api = useApi();
@@ -186,6 +245,7 @@ export function LevelRow({
   belowHidden,
   changed,
   locked,
+  customLabel: customText,
 }: {
   icon: ReactNode;
   /** A built-in area, whose levels may go by words of their own (`levelWord`: running code's "Files only"). */
@@ -216,11 +276,13 @@ export function LevelRow({
   changed?: boolean;
   /** Without `onChange`: the level control itself, faded, so the row keeps its neighbours' shape. */
   locked?: boolean;
+  /** The custom level's words with its count ("Personalizado (3 de 12)"); "Personalizado" without it. */
+  customLabel?: string;
 }) {
   const { t } = useTranslation();
   const options = [
     ...levels.map((l) => ({ value: l as LevelState, label: t(`access.level.${levelWord(area, l)}`) })),
-    ...(value === "custom" ? [{ value: "custom" as LevelState, label: t("access.level.custom") }] : []),
+    ...(value === "custom" ? [{ value: "custom" as LevelState, label: customText ?? t("access.level.custom") }] : []),
   ];
   return (
     <li
@@ -253,7 +315,7 @@ export function LevelRow({
           />
         ) : (
           <Chip icon={value === "none" ? "dash" : value === "custom" ? "settings" : "check"}>
-            {t(`access.level.${levelWord(area, value)}`)}
+            {value === "custom" && customText ? customText : t(`access.level.${levelWord(area, value)}`)}
           </Chip>
         )}
       </span>
@@ -328,6 +390,7 @@ export function AccessMatrixSection() {
   const access = useAgentsAccess(list, admin);
   const items = useConnectedById();
   const set = useSetLevels();
+  const overwrite = useConfirmOverwrite();
   const [kind, setKind] = useState<"connector" | "builtin">("connector");
   const [pending, setPending] = useState<Record<string, Level>>({});
   if (!admin) return null;
@@ -339,6 +402,12 @@ export function AccessMatrixSection() {
 
   const cycle = (agent: Agent, r: AccessResource, current: LevelState) => {
     if (busyAgents.has(agent.id)) return;
+    // A list chosen tool by tool goes only once someone says so.
+    overwrite.ask(current === "custom" ? [`${agent.name} · ${resourceName(t, r, items)}`] : [], () =>
+      save(agent, r, current),
+    );
+  };
+  const save = (agent: Agent, r: AccessResource, current: LevelState) => {
     const level = nextLevel(r, current);
     const k = `${agent.id}|${r.id}`;
     setPending((p) => ({ ...p, [k]: level }));
@@ -357,6 +426,7 @@ export function AccessMatrixSection() {
 
   return (
     <Card aria-labelledby="sec-access">
+      {overwrite.dialog}
       <CardHeader
         id="sec-access"
         icon="agent"

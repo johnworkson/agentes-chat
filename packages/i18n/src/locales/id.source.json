@@ -33448,6 +33448,39 @@
   "access.ownMcp.note": {
     "value": "A setting of their own, apart from Run code: they stay on with no shell, and each tool asks as the approvals say."
   },
+  "access.customCount": {
+    "value": "Custom ({{on}} of {{total}})"
+  },
+  "access.chooseTools": {
+    "value": "Choose tools"
+  },
+  "access.chooseToolsOf": {
+    "value": "Choose tools of {{name}}"
+  },
+  "access.pickTitle": {
+    "value": "{{name}} tools"
+  },
+  "access.pickText": {
+    "value": "Only the checked ones are allowed. A new tool stays off until someone allows it."
+  },
+  "access.pickAll": {
+    "value": "Check all"
+  },
+  "access.pickAllFound": {
+    "value": "Check every match"
+  },
+  "access.pickTooMany": {
+    "value": "That's more than {{max}} tools to save at once."
+  },
+  "access.overwriteTitle": {
+    "value": "Replace the custom list?"
+  },
+  "access.overwriteText": {
+    "value": "The tools chosen one by one in {{names}} give way to the level you picked."
+  },
+  "access.overwrite": {
+    "value": "Replace"
+  },
   "access.noTools": {
     "value": "No tools yet."
   },

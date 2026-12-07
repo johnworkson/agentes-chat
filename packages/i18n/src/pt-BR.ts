@@ -14521,6 +14521,20 @@ export const ptBR = {
       every: "Todos os servidores de lá",
       note: "Uma configuração à parte de Rodar código: continuam ligados sem terminal, e cada ferramenta pede aprovação como as aprovações mandam.",
     },
+    /** The custom level with how many of the connector's tools it has on: "Personalizado (3 de 12)". */
+    customCount: "Personalizado ({{on}} de {{total}})",
+    /** On a connector's row of an agent: opens the list of its tools to check one by one. */
+    chooseTools: "Escolher ferramentas",
+    chooseToolsOf: "Escolher ferramentas de {{name}}",
+    pickTitle: "Ferramentas de {{name}}",
+    pickText: "Só as marcadas ficam liberadas. Uma ferramenta nova fica bloqueada até alguém liberar.",
+    pickAll: "Marcar todas",
+    /** With a search: only what it found. */
+    pickAllFound: "Marcar todas as encontradas",
+    pickTooMany: "São mais de {{max}} ferramentas para salvar de uma vez.",
+    overwriteTitle: "Trocar a lista personalizada?",
+    overwriteText: "As ferramentas escolhidas uma a uma em {{names}} dão lugar ao nível escolhido.",
+    overwrite: "Trocar",
     noTools: "Nenhuma ferramenta ainda.",
     toolsMore_one: "{{tools}} e mais {{count}}",
     toolsMore_other: "{{tools}} e mais {{count}}",

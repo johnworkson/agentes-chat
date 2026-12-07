@@ -10,12 +10,14 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  customLabel,
   LevelRow,
   levelText,
   NoConnectors,
   ResourceIcon,
   resourceName,
   toolLabel,
+  useConfirmOverwrite,
   useConnectedById,
 } from "@/components/AccessLevels";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
@@ -34,6 +36,7 @@ import { DatabaseAccessCard } from "./DatabaseAccess";
 import { MailAccessCard } from "./MailAccess";
 import { ReadOnlyNote } from "./pieces";
 import { MergeReposBlock, ReposBlock } from "./Repos";
+import { ToolPicker } from "./ToolPicker";
 import { ToolServersCard } from "./ToolServersCard";
 
 type AccessFilter = "all" | "on" | "ask";
@@ -68,6 +71,9 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
   const personalOf = (r: AccessResource) => Boolean(r.connectionId && items.get(r.connectionId)?.ownerUserId);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<AccessFilter>("all");
+  /** The connector whose tools are being chosen one by one ("Escolher ferramentas"). */
+  const [picking, setPicking] = useState<AccessResource | null>(null);
+  const overwrite = useConfirmOverwrite();
   const editable = can("levels");
   const level = (r: AccessResource) => draft.levels[r.id] ?? "none";
   const isGithub = (r: AccessResource) => r.kind === "connector" && r.connector === "github";
@@ -95,10 +101,15 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
     .sort((a, b) => Number(personalOf(a)) - Number(personalOf(b)));
   const noConnectors = resources.every((r) => r.kind !== "connector") && theirs.length === 0;
   const builtins = shown.filter((r) => r.kind === "builtin");
+  // A list chosen tool by tool goes only once someone says so.
+  const choose = (r: AccessResource, l: Level) =>
+    overwrite.ask(level(r) === "custom" ? [resourceName(t, r, items)] : [], () => setLevel(r.id, l));
   const row = (r: AccessResource) => {
     const name = resourceName(t, r, items);
     const key = `levels:${r.id}`;
     const changed = Boolean(changeOf(key));
+    // Tool by tool: a team connector whose tools are known (a personal one stays its person's choice).
+    const pickable = editable && r.kind === "connector" && !personalOf(r) && r.tools.length > 0;
     return (
       <LevelRow
         key={r.id}
@@ -109,7 +120,15 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
         asks={asksOf(r)}
         levels={r.levels}
         value={level(r)}
-        onChange={editable ? (l) => setLevel(r.id, l) : undefined}
+        customLabel={customLabel(t, r)}
+        onChange={editable ? (l) => choose(r, l) : undefined}
+        side={
+          pickable ? (
+            <Button variant="link" aria-label={t("access.chooseToolsOf", { name })} onClick={() => setPicking(r)}>
+              {t("access.chooseTools")}
+            </Button>
+          ) : undefined
+        }
         changed={changed || (isGithub(r) && Boolean(changeOf("repos")))}
         tag={changed ? <ChangedTag changeKey={key} /> : undefined}
         // Under the name, where its lines start: a long name keeps its tile beside its own lines only.
@@ -161,7 +180,13 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
   );
   // The team's connectors at once: a personal one stays at what its person chose.
   const allConnectors = (l: Level) => {
-    for (const r of resources) if (r.kind === "connector" && !personalOf(r) && r.levels.includes(l)) setLevel(r.id, l);
+    const team = resources.filter((r) => r.kind === "connector" && !personalOf(r) && r.levels.includes(l));
+    overwrite.ask(
+      team.filter((r) => level(r) === "custom").map((r) => resourceName(t, r, items)),
+      () => {
+        for (const r of team) setLevel(r.id, l);
+      },
+    );
   };
   // It holds the viewer's own connections too: not "da <org>" (a personal workspace's own words stay).
   const connectorsTitle = isPersonal(org) ? t("agentPage.access.connectorsPersonal") : t("connectors.title");
@@ -170,6 +195,10 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
   const advanced = part !== "basic";
   return (
     <>
+      {overwrite.dialog}
+      {picking && (
+        <ToolPicker resource={picking} name={resourceName(t, picking, items)} onClose={() => setPicking(null)} />
+      )}
       {basic && <ReadOnlyNote field="levels" />}
       {part === "all" && (
         <Toolbar

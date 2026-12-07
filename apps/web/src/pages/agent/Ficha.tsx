@@ -20,7 +20,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ResourceIcon, resourceName, useConnectedById } from "@/components/AccessLevels";
+import { customLabel, ResourceIcon, resourceName, useConnectedById } from "@/components/AccessLevels";
 import { usd } from "@/components/AgentFields";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -438,14 +438,17 @@ function AccessDialog({ open, onClose }: { open: boolean; onClose: () => void })
                   return (
                     <span key={r.id} className="ac-chip agp-res">
                       <ResourceIcon resource={r} items={items} name={n} />
-                      {t(
-                        levels[r.id] === "write"
-                          ? "agentPage.overview.levelWrite"
-                          : levels[r.id] === "custom"
-                            ? "agentPage.overview.levelCustom"
-                            : "agentPage.overview.levelRead",
-                        { name: n },
-                      )}
+                      {/* Custom says how many of its tools it has on: "GitHub · Personalizado (3 de 12)". */}
+                      {levels[r.id] === "custom" && r.tools.length > 0
+                        ? `${n} · ${customLabel(t, r)}`
+                        : t(
+                            levels[r.id] === "write"
+                              ? "agentPage.overview.levelWrite"
+                              : levels[r.id] === "custom"
+                                ? "agentPage.overview.levelCustom"
+                                : "agentPage.overview.levelRead",
+                            { name: n },
+                          )}
                       {r.connector === "github" && repoSuffix}
                     </span>
                   );
