@@ -1,4 +1,4 @@
-# TBC (Q169): imagens da interface só do próprio hub. Middleware do Traefik (provider de arquivo do Dokploy).
+# TBC: imagens da interface só do próprio hub. Middleware do Traefik (provider de arquivo do Dokploy).
 # PREPARADO, NÃO APLICADO NA VPS.
 #
 # Por quê: a prévia de link (v0.1.29) e o ícone de site fazem o NAVEGADOR de quem usa buscar imagem e favicon direto
@@ -14,7 +14,7 @@
 #     <img> é a da página, então isso basta.
 # Cuidado 2: avatar de pessoa vindo de fora (ex.: foto do Google no login) também deixa de carregar.
 #
-# Como aplicar (quando o Erick decidir): em /etc/dokploy/traefik/dynamic/, um arquivo com este middleware, e no
+# Como aplicar (quando for decidido): em /etc/dokploy/traefik/dynamic/, um arquivo com este middleware, e no
 # roteador do domínio do hub (o do serviço portal) um segundo roteador com a mesma regra de Host mais
 # `&& !PathPrefix(`/api`)`, `middlewares: [tbc-img-src]` e prioridade maior. Testado localmente com
 # testar-csp-traefik.yml (rotas abaixo).

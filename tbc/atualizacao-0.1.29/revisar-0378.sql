@@ -1,4 +1,4 @@
--- TBC, depois do deploy da tbc6 (Q167: "Rodar código" continua como hoje; a lista fica para revisão depois).
+-- TBC, depois do deploy da tbc6 (decisão: "Rodar código" continua como hoje; a lista fica para revisão depois).
 -- Só leitura. Mostra os agentes do retrato da 0378 (antes-tbc6-0378-agentes-sem-rodar-codigo.csv) e se hoje têm
 -- "Rodar código" (sandbox:run). A 0378 só registra o shell que o CLI do computador já tinha na v0.1.19; a partir da
 -- tbc6, desligar "Rodar código" na tela passa a travar o shell de fato.

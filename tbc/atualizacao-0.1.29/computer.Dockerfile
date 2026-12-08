@@ -1,7 +1,7 @@
 # TBC: imagem dos computadores (agentes-computer) a partir da imagem do servidor tbc6.
 #
-# Igual ao dockerfile_inline do computer-erick (deploy/vps-dokploy/docker-compose.yml do projeto), mais:
-# - Chrome for Testing DENTRO da imagem, em /opt/google/chrome (Q168: storage.googleapis.com NÃO é liberado na Squid).
+# Igual ao dockerfile_inline do serviço de computador do compose de produção, mais:
+# - Chrome for Testing DENTRO da imagem (/opt/google/chrome-for-testing, chamado por /opt/google/chrome/chrome) (decisão: storage.googleapis.com NÃO é liberado na Squid).
 #   O runner procura primeiro o Chrome do computador (`findChrome`, GOOGLE_CHROME_LINUX = /opt/google/chrome/chrome,
 #   apps/server/runner/browser.ts e install-script.ts) e só baixa o Chrome for Testing quando não acha nenhum
 #   (`fetchChrome`). Fora de /home/bun/.agentes-runner, que é volume e esconderia o que a imagem pusesse ali.
@@ -40,17 +40,22 @@ RUN apt-get update -qq \
  && xargs -a /tmp/chrome-deps.txt apt-get install -y -qq --no-install-recommends \
  && apt-get install -y -qq --no-install-recommends fonts-liberation fonts-noto-color-emoji ca-certificates \
  && rm -rf /var/lib/apt/lists/* /tmp/chrome-deps.txt
-COPY --from=fetch /dl/chrome-linux64 /opt/google/chrome
+COPY --from=fetch /dl/chrome-linux64 /opt/google/chrome-for-testing
 COPY --from=fetch /dl/claude /usr/local/bin/claude
 COPY --from=fetch /dl/agent-browser /opt/agentes-runner/browser/agent-browser-${AGENT_BROWSER_VERSION}
 COPY --from=server /app/apps/web/dist/runner/agentes-runner.mjs /opt/agentes-runner/agentes-runner.mjs
 RUN chown -R root:root /opt/google /opt/agentes-runner \
  && chmod -R go-w /opt/google /opt/agentes-runner \
+ && install -d -m 755 /opt/google/chrome \
+ && printf '#!/bin/sh\n# Contêiner read_only: config e cache do Chrome (o banco do crashpad) vão para o /tmp (tmpfs).\nexport XDG_CONFIG_HOME=/tmp/.config XDG_CACHE_HOME=/tmp/.cache\nexec /opt/google/chrome-for-testing/chrome "$@"\n' > /opt/google/chrome/chrome \
+ && chmod 755 /opt/google/chrome/chrome \
  && printf '#!/bin/sh\nexec /usr/local/bin/bun /opt/agentes-runner/agentes-runner.mjs "$@"\n' > /usr/local/bin/agentes-runner \
  && chmod 755 /usr/local/bin/agentes-runner \
  && install -d -o bun -g bun -m 700 /home/bun/.agentes-runner \
  && install -d -o bun -g bun -m 755 /workspace \
  && /opt/google/chrome/chrome --version
+# O agent-browser abre o socket do seu daemon em $XDG_RUNTIME_DIR (a home é só leitura).
+ENV XDG_RUNTIME_DIR=/tmp
 USER bun
 WORKDIR /workspace
 CMD ["agentes-runner", "start"]

@@ -1,4 +1,4 @@
-# Teste local da CSP (Q169): Traefik v3 na frente do hub de teste. Usado com o provider de arquivo:
+# Teste local da CSP : Traefik v3 na frente do hub de teste. Usado com o provider de arquivo:
 #   docker run ... -v <esta pasta>:/etc/traefik/dynamic:ro traefik:v3.6 --providers.file.directory=/etc/traefik/dynamic \
 #     --entrypoints.web.address=:80
 # O serviço aponta para o contêiner do hub de teste (tbc6-hub:3000).
