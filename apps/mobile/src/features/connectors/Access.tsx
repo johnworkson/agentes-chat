@@ -21,6 +21,7 @@ import { confirmAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useMyRoleIds, useOrgId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
+import { levelAsksFirst } from "./logic";
 import { pickLevel } from "./pick-level";
 
 /**
@@ -130,7 +131,7 @@ function AgentLevelRow({
     void pickLevel(t, agent?.name ?? "", current).then((level) => {
       if (!level) return;
       // A level replaces a tool-by-tool list as soon as it saves: who set it one by one says so first.
-      if (current === "custom")
+      if (levelAsksFirst(current))
         confirmAction({
           title: t("mobile.connectors.replaceCustomTitle"),
           text: t("mobile.connectors.replaceCustomText"),

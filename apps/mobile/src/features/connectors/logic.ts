@@ -362,3 +362,9 @@ export function relatedServices(
 ): ConnectorDef[] {
   return offered.filter((d) => d.category === def.category && d.id !== def.id).slice(0, max);
 }
+
+/**
+ * Whether choosing a level asks first: only over a tool-by-tool list ("custom"), which the level replaces as soon as
+ * it saves; any other level changes at once.
+ */
+export const levelAsksFirst = (current: string | null | undefined) => current === "custom";

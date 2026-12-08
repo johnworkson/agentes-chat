@@ -188,7 +188,6 @@ export function useConfirmOverwrite() {
       title={t("access.overwriteTitle")}
       description={t("access.overwriteText", { names: pending?.names.join(", ") ?? "" })}
       closeLabel={t("common.close")}
-      width={460}
     >
       <DialogFooter>
         <Button onClick={close}>{t("common.cancel")}</Button>
