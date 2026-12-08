@@ -1,0 +1,26 @@
+# TBC (Q169): imagens da interface só do próprio hub. Middleware do Traefik (provider de arquivo do Dokploy).
+# PREPARADO, NÃO APLICADO NA VPS.
+#
+# Por quê: a prévia de link (v0.1.29) e o ícone de site fazem o NAVEGADOR de quem usa buscar imagem e favicon direto
+# no site de fora (ADR 0278 §7, apps/web/src/chat/LinkPreviews.tsx e components/browser/SiteIcon.tsx), sem passar pela
+# Squid. Com `img-src 'self' data: blob:` o navegador recusa essas imagens (a prévia aparece sem figura e o ícone
+# do site vira letras).
+#
+# Cuidado 1: o Traefik SUBSTITUI o cabeçalho Content-Security-Policy do app. Por isso:
+#   - a política abaixo repete a do app (APP_CSP em apps/server/src/app.ts da v0.1.29) e só acrescenta img-src;
+#     ao atualizar o agentes.chat, conferir se APP_CSP mudou e copiar aqui;
+#   - o middleware vai SÓ no roteador das páginas (tudo fora de /api). As rotas /api têm CSP próprias e mais
+#     restritas (sandbox nos arquivos, SVG, GitHub App) que não podem ser sobrescritas. A CSP que vale para uma
+#     <img> é a da página, então isso basta.
+# Cuidado 2: avatar de pessoa vindo de fora (ex.: foto do Google no login) também deixa de carregar.
+#
+# Como aplicar (quando o Erick decidir): em /etc/dokploy/traefik/dynamic/, um arquivo com este middleware, e no
+# roteador do domínio do hub (o do serviço portal) um segundo roteador com a mesma regra de Host mais
+# `&& !PathPrefix(`/api`)`, `middlewares: [tbc-img-src]` e prioridade maior. Testado localmente com
+# testar-csp-traefik.yml (rotas abaixo).
+http:
+  middlewares:
+    tbc-img-src:
+      headers:
+        customResponseHeaders:
+          Content-Security-Policy: "frame-ancestors 'none'; base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com; img-src 'self' data: blob:"
