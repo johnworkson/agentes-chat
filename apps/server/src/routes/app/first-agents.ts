@@ -1,4 +1,4 @@
-import { connectorOAuthApps } from "@agenteschat/config";
+import { connectorOAuthApps, tbcCatalogoConectores } from "@agenteschat/config";
 import {
   adoptFirstAgent,
   armFirstDelivery,
@@ -201,6 +201,7 @@ export function firstAgentRoutes(deps: AppDeps) {
     mail: adapters.mail,
     composio: composioConnectorsOf(adapters.mail),
     cloud: isAgentesCloud(config.PUBLIC_URL),
+    tbcVisiveis: tbcCatalogoConectores(config), // TBC fork (T123)
   };
   const pickDeps = () => ({
     db,

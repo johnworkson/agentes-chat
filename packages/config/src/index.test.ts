@@ -9,6 +9,7 @@ import {
   productAnalyticsOf,
   redactConfig,
   referralsLinkSecret,
+  tbcCatalogoConectores,
   testConfig,
 } from "./index";
 import { parseFirebaseServiceAccount, parsePemKey } from "./pem";
@@ -491,6 +492,17 @@ describe("redactConfig", () => {
 
 test("testConfig needs no environment", () => {
   expect(testConfig().NODE_ENV).toBe("test");
+});
+
+// TBC fork (T123, Q277).
+test("TBC_CATALOGO_CONECTORES: unset, every store button; empty, none; else the ids listed", () => {
+  const of = (value?: string) =>
+    tbcCatalogoConectores(loadConfig(value === undefined ? valid : { ...valid, TBC_CATALOGO_CONECTORES: value }));
+  expect(of()).toBeUndefined();
+  expect(of("")).toEqual(new Set());
+  expect(of(" gmail-tbc , tbc-google-agenda,,")).toEqual(new Set(["gmail-tbc", "tbc-google-agenda"]));
+  // Only this one keeps an empty value: any other empty variable still falls back to its default.
+  expect(loadConfig({ ...valid, COMPOSIO_AUTH_CONFIGS: "" }).COMPOSIO_AUTH_CONFIGS).toBeUndefined();
 });
 
 test(".env.example is up to date with the schema", async () => {

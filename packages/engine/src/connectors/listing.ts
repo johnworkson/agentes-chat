@@ -165,6 +165,11 @@ export interface ServerCatalog {
   composio?: ComposioConnectors | null;
   /** The agentes.chat Cloud: a one-click server marked `cloudOAuthOnly` takes no key there. */
   cloud?: boolean;
+  /**
+   * TBC fork (T123, Q277): the ids the store lists (`TBC_CATALOGO_CONECTORES`); undefined, all of them. A server
+   * connected by address isn't an entry here, so it stays.
+   */
+  tbcVisiveis?: ReadonlySet<string>;
 }
 
 /**
@@ -244,7 +249,10 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
       tools: [],
     };
   });
-  return [...builtins, ...presets];
+  // TBC fork (T123): filtered last, so which of a service's two entries wins (`builtinWins`) is upstream's.
+  const visiveis = server.tbcVisiveis;
+  const all = [...builtins, ...presets];
+  return visiveis ? all.filter((e) => visiveis.has(e.id)) : all;
 }
 
 /** A connector of the connectors store the agent has no tool of, as `find_tools` names it (ADR 0043). */

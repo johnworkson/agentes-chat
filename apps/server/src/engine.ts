@@ -7,7 +7,13 @@ import {
   type SpeechFetch,
   STREAM_CLOSE,
 } from "@agenteschat/adapters";
-import { type Config, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "@agenteschat/config";
+import {
+  type Config,
+  connectorOAuthApps,
+  githubAppConfig,
+  mcpCallerIdentity,
+  tbcCatalogoConectores,
+} from "@agenteschat/config";
 import type { Database } from "@agenteschat/db";
 import {
   AntigravityBrain,
@@ -340,6 +346,8 @@ export function buildEngine(o: EngineOptions) {
   });
   // Services through Composio (ADR 0107) share the mailboxes' client and its per-workspace count of calls.
   const composio = composioConnectorsOf(adapters.mail);
+  // TBC fork (T123, Q277): the store buttons this server lists (`TBC_CATALOGO_CONECTORES`); undefined, all.
+  const tbcVisiveis = tbcCatalogoConectores(config);
   const connectorDeps = {
     db,
     keyWrappers,
@@ -555,7 +563,7 @@ export function buildEngine(o: EngineOptions) {
         pubsub: adapters.pubsub,
         ai: { gateway, machines: machineHub },
         context,
-        catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
+        catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio, tbcVisiveis }, // TBC fork (T123)
         server: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET },
         probe: (url) => probeMcpServer({ ...connectorDeps, resolveHost: o.resolveHost }, url),
       }),
@@ -670,7 +678,7 @@ export function buildEngine(o: EngineOptions) {
       }),
       ...(o.toolSources ?? []),
     ],
-    catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
+    catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio, tbcVisiveis }, // TBC fork (T123)
     pubsub: adapters.pubsub,
     // One of our own tools broke: where the server takes feedback, the agent may offer a report (ADR 0160 §12).
     ...(feedbackDestination(config) ? { faultHint: APP_FAULT_HINT } : {}),

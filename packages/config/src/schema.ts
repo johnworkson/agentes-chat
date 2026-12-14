@@ -1028,6 +1028,14 @@ export const envVars = {
     example: "tools.example.com=<output of openssl rand -base64 48>",
     secret: true,
   },
+  // TBC fork (T123, Q277): hides the store's one-click buttons we don't use; servers connected by address stay.
+  TBC_CATALOGO_CONECTORES: {
+    schema: z.string().optional(),
+    description:
+      "Which buttons of the connectors store (our catalog connectors and the one-click servers, by id) are listed, separated by commas. Unset: all of them. Empty: none. Servers connected by address, and the connections a workspace already has, are not hidden.",
+    section: "Connectors",
+    example: "gmail-tbc,tbc-google-agenda,tbc-google-drive,tbc-google-sheets",
+  },
   MILLIONSEND_API_KEY: {
     schema: z.string().optional(),
     description:

@@ -34,6 +34,23 @@ export function composioAuthConfigs(config: Pick<Config, "COMPOSIO_AUTH_CONFIGS"
   );
 }
 
+/**
+ * TBC fork (T123, Q277): `TBC_CATALOGO_CONECTORES` as the ids the connectors store lists (`ServerCatalog.tbcVisiveis`).
+ * Unset: undefined, every one of them (upstream). Empty: an empty set, none.
+ */
+export function tbcCatalogoConectores(
+  config: Pick<Config, "TBC_CATALOGO_CONECTORES">,
+): ReadonlySet<string> | undefined {
+  const value = config.TBC_CATALOGO_CONECTORES;
+  if (value === undefined) return undefined;
+  return new Set(
+    value
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean),
+  );
+}
+
 /** `MCP_CALLER_IDENTITY` by host: the secret each listed MCP server checks the caller's statement with. */
 export function mcpCallerIdentity(config: Pick<Config, "MCP_CALLER_IDENTITY">): Map<string, string> {
   return new Map(

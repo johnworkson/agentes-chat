@@ -1,4 +1,4 @@
-import { connectorOAuthApps } from "@agenteschat/config";
+import { connectorOAuthApps, tbcCatalogoConectores } from "@agenteschat/config";
 import {
   abandonComposioOAuth,
   acceptCustomSuggestion,
@@ -220,6 +220,7 @@ export function connectorRoutes(deps: AppDeps) {
             mail: adapters.mail,
             composio,
             cloud: isAgentesCloud(config.PUBLIC_URL),
+            tbcVisiveis: tbcCatalogoConectores(config), // TBC fork (T123)
           }),
           builtinScopes: Object.entries(BUILTIN_SCOPES).map(([id, s]) => ({
             id,

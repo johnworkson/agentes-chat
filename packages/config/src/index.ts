@@ -2,7 +2,13 @@ import { createECDH } from "node:crypto";
 import type { z } from "zod";
 import { type Config, configSchema, envVars } from "./schema";
 
-export { composioAuthConfigs, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "./connectors";
+export {
+  composioAuthConfigs,
+  connectorOAuthApps,
+  githubAppConfig,
+  mcpCallerIdentity,
+  tbcCatalogoConectores,
+} from "./connectors";
 export { type Config, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
 
 /** agentes.chat's own servers: their legal pages are their own, and their mail goes out from agentes.chat. */
@@ -33,7 +39,11 @@ export class ConfigError extends Error {
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   // Treat empty strings as unset so `FOO=` in a .env file falls back to the default.
-  const raw = Object.fromEntries(Object.keys(envVars).map((key) => [key, env[key] === "" ? undefined : env[key]]));
+  // TBC fork (T123): TBC_CATALOGO_CONECTORES keeps its empty value, which means "no store buttons", not unset.
+  const keepsEmpty = (key: string) => key === "TBC_CATALOGO_CONECTORES";
+  const raw = Object.fromEntries(
+    Object.keys(envVars).map((key) => [key, env[key] === "" && !keepsEmpty(key) ? undefined : env[key]]),
+  );
   const result = configSchema.safeParse(raw);
   if (!result.success) {
     throw new ConfigError(
